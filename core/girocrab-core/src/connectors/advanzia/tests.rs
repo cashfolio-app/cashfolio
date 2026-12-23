@@ -1,0 +1,537 @@
+use super::*;
+const BANK: &str = "00000000-0000-4000-8000-000000000001";
+pub(super) fn body(status: &str, reference: &str, amount: &str, merchant: &str) -> String {
+    format!(
+        r#"{{"transactions":[{{"amount":{amount},"currency":"EUR","transactionDate":"2026-11-12T00:00:00","status":"{status}","reference":"{reference}","uniqueReference":"{reference}","merchantName":"{merchant}"}}]}}"#
+    )
+}
+pub(super) fn setup() -> (Arc<Vault>, i64, crate::test_support::TempDir) {
+    let dir = crate::test_support::TempDir::new("advanzia");
+    let v = Vault::open(
+        dir.join("fake.girocrab").to_string_lossy().into(),
+        vec![7; 32],
+    )
+    .unwrap();
+    let id = v
+        .add_bank_connection(
+            ConnectorKind::Advanzia,
+            "Testkarte".into(),
+            "fictional-login".into(),
+        )
+        .unwrap();
+    v.advanzia_profile(id).unwrap();
+    (v, id, dir)
+}
+fn sync(v: &Arc<Vault>, id: i64, bodies: Vec<String>, balance: &str) -> CoreResult<SyncSummary> {
+    v.clone().import_advanzia_capture(
+        id,
+        BANK.into(),
+        v.advanzia_profile(id)?.profile_id,
+        bodies,
+        balance.into(),
+        None,
+    )
+}
+pub(super) fn rows(v: &Vault) -> Vec<(i64, String, i64, Option<i64>)> {
+    let db = v.db().unwrap();
+    let mut q = db
+        .prepare("SELECT id,external_id,amount_cents,deleted_ms FROM transactions ORDER BY id")
+        .unwrap();
+    q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+#[test]
+fn parser_rejects_schema_status_dates_currency_and_conflicting_ids() {
+    for raw in [
+        "{}".into(),
+        body("SETTLED", "a", "1.00", "TEST SHOP"),
+        body("PENDING", "", "1.00", "TEST SHOP"),
+        body("APPROVED", "a", "1.001", "TEST SHOP"),
+        body("APPROVED", "a", "1.00", "TEST SHOP").replace("EUR", "USD"),
+        body("APPROVED", "a", "1.00", "TEST SHOP").replace("2026-11-12", "2026-02-30"),
+    ] {
+        assert!(parse_captures(&[raw]).is_err());
+    }
+    assert!(
+        parse_captures(&[
+            body("APPROVED", "same", "1", "TEST SHOP"),
+            body("APPROVED", "same", "2", "TEST SHOP")
+        ])
+        .is_err()
+    );
+    assert!(parse_captures(&[]).is_err());
+}
+#[test]
+fn imports_bank_credit_amounts_separately_and_handles_optional_values() {
+    let (vault, connection, _dir) = setup();
+    let fetch = |amounts| {
+        sync(
+            &vault,
+            connection,
+            vec![r#"{"transactions":[]}"#.into()],
+            amounts,
+        )
+    };
+    let account = || vault.list_accounts().unwrap().remove(0);
+
+    fetch(r#"{"balance":-1200.23,"creditLimit":5000,"openToBuy":3512.19}"#).unwrap();
+    assert_eq!(account().balance_cents, -120_023);
+    assert_eq!(account().credit_limit_cents, Some(500_000));
+    assert_eq!(account().available_credit_cents, Some(351_219));
+
+    // A cached value without evidence for the exact pair cannot be exported or displayed.
+    let id = account().id;
+    vault
+        .db()
+        .unwrap()
+        .execute(
+            "UPDATE accounts SET available_credit_cents=0 WHERE id=?1",
+            [id],
+        )
+        .unwrap();
+    assert_eq!(account().available_credit_cents, None);
+    fetch(r#"{"balance":-1200.23,"creditLimit":5000,"openToBuy":0}"#).unwrap();
+    assert_eq!(account().available_credit_cents, Some(0));
+
+    fetch(r#"{"balance":-650,"creditLimit":"wrong","openToBuy":0}"#).unwrap();
+    assert_eq!(account().balance_cents, -65_000);
+    assert_eq!(account().credit_limit_cents, Some(500_000));
+    assert_eq!(account().available_credit_cents, None);
+
+    assert!(fetch(r#"{"balance":null,"openToBuy":123}"#).is_err());
+    assert_eq!(account().available_credit_cents, None);
+
+    fetch(r#"{"balance":-660,"creditLimit":-1,"openToBuy":1.001}"#).unwrap();
+    assert_eq!(account().balance_cents, -66_000);
+    assert_eq!(account().credit_limit_cents, Some(500_000));
+    assert_eq!(account().available_credit_cents, None);
+
+    fetch(r#"{"balance":-670,"creditLimit":0,"openToBuy":-1.23}"#).unwrap();
+    assert_eq!(account().credit_limit_cents, None);
+    assert_eq!(account().available_credit_cents, None);
+
+    fetch(r#"{"balance":-670,"creditLimit":5000,"openToBuy":-1.23}"#).unwrap();
+    assert_eq!(account().available_credit_cents, Some(-123));
+
+    fetch("-670").unwrap();
+    assert_eq!(account().available_credit_cents, None);
+}
+
+#[test]
+fn saved_card_check_requires_binding_and_the_same_login() {
+    let (vault, connection, _dir) = setup();
+    assert!(!vault.advanzia_has_saved_card(connection).unwrap());
+    sync(
+        &vault,
+        connection,
+        vec![r#"{"transactions":[]}"#.into()],
+        "0",
+    )
+    .unwrap();
+    assert!(vault.advanzia_has_saved_card(connection).unwrap());
+    vault
+        .update_bank_connection(
+            connection,
+            "Testkarte".into(),
+            "another-fictional-login".into(),
+        )
+        .unwrap();
+    assert!(!vault.advanzia_has_saved_card(connection).unwrap());
+}
+
+#[test]
+fn parser_signed_cents_and_balance_are_strict_and_errors_are_value_free() {
+    for (s, n) in [("-1265.23", -126523), ("0", 0), ("49.79", 4979)] {
+        assert_eq!(parse_card_amounts(s).unwrap().balance, n);
+    }
+    for s in [
+        "null",
+        "true",
+        "\"12.34\"",
+        "{}",
+        "[]",
+        "1.001",
+        "1000000000",
+    ] {
+        assert!(parse_card_amounts(s).is_err());
+    }
+    let e = parse_captures(&[body(
+        "APPROVED",
+        "secret-reference",
+        "{}",
+        "PRIVATE MERCHANT",
+    )])
+    .unwrap_err()
+    .to_string();
+    assert!(!e.contains("PRIVATE"));
+    assert!(!e.contains("secret-reference"));
+}
+#[test]
+fn repeat_import_is_idempotent_and_zero_balance_is_authoritative() {
+    let (v, id, _d) = setup();
+    let a = body("APPROVED", "demo-post", "-20.98", "TEST SHOP");
+    assert_eq!(
+        sync(&v, id, vec![a.clone()], "-500")
+            .unwrap()
+            .transactions_imported,
+        1
+    );
+    assert_eq!(sync(&v, id, vec![a], "0").unwrap().transactions_imported, 0);
+    assert_eq!(rows(&v).len(), 1);
+    assert_eq!(v.list_accounts().unwrap()[0].balance_cents, 0);
+    assert_eq!(
+        sync(&v, id, vec![r#"{"transactions":[]}"#.into()], "0")
+            .unwrap()
+            .accounts_updated,
+        1
+    );
+}
+fn current_snapshot(entries: &[&str]) -> String {
+    serde_json::json!({
+        "transactions": entries.iter().map(|entry| {
+            serde_json::from_str::<Value>(entry).unwrap()["transactions"][0].clone()
+        }).collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+#[test]
+fn a_fuel_hold_disappears_when_the_bank_removes_it_even_at_a_different_amount() {
+    let (v, id, _d) = setup();
+    let hold = body("PENDING", "reserve", "-120", "TEST FUEL");
+    let post = body("APPROVED", "purchase", "-30", "TEST FUEL PAYMENT");
+    sync(&v, id, vec![current_snapshot(&[&hold, &post])], "-30").unwrap();
+    let before = rows(&v);
+    assert_eq!(before.len(), 2);
+    assert!(before.iter().all(|row| row.3.is_none()));
+    let booked = before.iter().find(|row| row.2 == -3000).unwrap().0;
+    for _ in 0..2 {
+        // An older cached page still has the hold. It supplies posted history only.
+        sync(&v, id, vec![hold.clone(), post.clone()], "-30").unwrap();
+        assert!(v.advanzia_open_holds(id).unwrap().is_empty());
+        let current = rows(&v);
+        assert!(
+            current
+                .iter()
+                .find(|row| row.2 == -12000)
+                .unwrap()
+                .3
+                .is_some()
+        );
+        assert_eq!(
+            current.iter().find(|row| row.3.is_none()).unwrap().0,
+            booked
+        );
+    }
+}
+
+#[test]
+fn current_snapshot_drops_released_holds_without_a_posting_and_is_account_scoped() {
+    let (v, id, _d) = setup();
+    let other = v
+        .add_bank_connection(ConnectorKind::Advanzia, "Other".into(), "other-test".into())
+        .unwrap();
+    let released = body("PENDING", "release", "-120", "TEST FUEL");
+    let kept = body("PENDING", "keep", "-120", "TEST FUEL");
+    sync(&v, id, vec![current_snapshot(&[&released, &kept])], "0").unwrap();
+    sync(&v, other, vec![released.clone()], "0").unwrap();
+    sync(&v, id, vec![kept], "0").unwrap();
+    assert_eq!(v.advanzia_open_holds(id).unwrap().len(), 1);
+    sync(&v, id, vec![current_snapshot(&[])], "0").unwrap();
+    assert!(v.advanzia_open_holds(id).unwrap().is_empty());
+    assert_eq!(v.advanzia_open_holds(other).unwrap().len(), 1);
+}
+
+#[test]
+fn failed_current_snapshot_leaves_existing_bookings_and_holds_untouched() {
+    let (v, id, _d) = setup();
+    let hold = body("PENDING", "reserve", "-120", "TEST FUEL");
+    let post = body("APPROVED", "purchase", "-30", "TEST FUEL");
+    sync(&v, id, vec![hold], "0").unwrap();
+    let before = rows(&v);
+    assert!(sync(&v, id, vec![post.clone(), "{}".into()], "-30").is_err());
+    assert!(sync(&v, id, vec![current_snapshot(&[])], "null").is_err());
+    assert_eq!(rows(&v), before);
+}
+
+#[test]
+fn a_hold_reported_again_revives_the_original_row_and_keeps_the_bank_balance() {
+    let (v, id, _d) = setup();
+    let hold = body("PENDING", "reserve", "-120", "TEST FUEL");
+    sync(&v, id, vec![hold.clone()], "-73.18").unwrap();
+    let row_id = v.advanzia_open_holds(id).unwrap()[0].id;
+    v.db()
+        .unwrap()
+        .execute(
+            "UPDATE transactions SET note='test note' WHERE id=?1",
+            [row_id],
+        )
+        .unwrap();
+    sync(&v, id, vec![current_snapshot(&[])], "0").unwrap();
+    assert!(v.advanzia_open_holds(id).unwrap().is_empty());
+    assert_eq!(v.list_accounts().unwrap()[0].balance_cents, 0);
+
+    sync(&v, id, vec![hold], "-73.18").unwrap();
+    assert_eq!(rows(&v).len(), 1);
+    assert_eq!(v.advanzia_open_holds(id).unwrap()[0].id, row_id);
+    assert_eq!(v.list_accounts().unwrap()[0].balance_cents, -7318);
+    let note: String = v
+        .db()
+        .unwrap()
+        .query_row("SELECT note FROM transactions WHERE id=?1", [row_id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(note, "test note");
+}
+
+#[test]
+fn synchronized_snapshot_reopening_respects_permanent_deletion() {
+    let (a, a_id, a_dir) = setup();
+    let (b, b_id, b_dir) = setup();
+    let a_path = a_dir.join("fake.girocrab").to_string_lossy().into_owned();
+    let b_path = b_dir.join("fake.girocrab").to_string_lossy().into_owned();
+    let hold = body("PENDING", "reserve", "-120", "TEST FUEL");
+    sync(&a, a_id, vec![hold.clone()], "0").unwrap();
+    sync(&a, a_id, vec![current_snapshot(&[])], "0").unwrap();
+    sync(&b, b_id, vec![current_snapshot(&[])], "0").unwrap();
+    b.merge_other_vault(a_path.clone(), vec![7; 32]).unwrap();
+    assert!(b.advanzia_open_holds(b_id).unwrap().is_empty());
+
+    sync(&b, b_id, vec![hold.clone()], "0").unwrap();
+    a.merge_other_vault(b_path.clone(), vec![7; 32]).unwrap();
+    assert_eq!(rows(&a).len(), 1);
+    let row_id = a.advanzia_open_holds(a_id).unwrap()[0].id;
+    a.discard_advanzia_hold(a_id, row_id).unwrap();
+    sync(&b, b_id, vec![hold.clone()], "0").unwrap();
+    b.merge_other_vault(a_path, vec![7; 32]).unwrap();
+    a.merge_other_vault(b_path, vec![7; 32]).unwrap();
+
+    for (vault, connection) in [(&a, a_id), (&b, b_id)] {
+        sync(vault, connection, vec![hold.clone()], "0").unwrap();
+        assert_eq!(rows(vault).len(), 1);
+        assert!(vault.advanzia_open_holds(connection).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn two_vaults_and_two_logins_have_distinct_persistent_namespaces() {
+    let (a, id, _d) = setup();
+    let (b, id_b, _e) = setup();
+    let p = a.advanzia_profile(id).unwrap();
+    assert_eq!(p.profile_id, a.advanzia_profile(id).unwrap().profile_id);
+    assert_ne!(p.profile_id, b.advanzia_profile(id_b).unwrap().profile_id);
+    let other = a
+        .add_bank_connection(
+            ConnectorKind::Advanzia,
+            "Other".into(),
+            "another-fictional-login".into(),
+        )
+        .unwrap();
+    assert_ne!(p.profile_id, a.advanzia_profile(other).unwrap().profile_id);
+    sync(
+        &a,
+        id,
+        vec![body("APPROVED", "same", "-1", "TEST SHOP")],
+        "-1",
+    )
+    .unwrap();
+    sync(
+        &a,
+        other,
+        vec![body("APPROVED", "same", "-1", "TEST SHOP")],
+        "-1",
+    )
+    .unwrap();
+    assert_eq!(rows(&a).len(), 2);
+}
+#[test]
+fn wrong_card_or_invalid_balance_does_not_partially_import() {
+    let (v, id, _d) = setup();
+    sync(&v, id, vec![body("APPROVED", "a", "-1", "TEST SHOP")], "-1").unwrap();
+    assert!(
+        v.clone()
+            .import_advanzia_capture(
+                id,
+                "00000000-0000-4000-8000-000000000002".into(),
+                v.advanzia_profile(id).unwrap().profile_id,
+                vec![body("APPROVED", "b", "-2", "TEST SHOP")],
+                "-3".into(),
+                None
+            )
+            .is_err()
+    );
+    assert!(
+        sync(
+            &v,
+            id,
+            vec![body("APPROVED", "b", "-2", "TEST SHOP")],
+            "null"
+        )
+        .is_err()
+    );
+    assert_eq!(rows(&v).len(), 1);
+    assert_eq!(v.list_accounts().unwrap()[0].balance_cents, -100);
+}
+#[test]
+fn explicit_target_is_bound_atomically_and_existing_work_is_kept() {
+    let (v, id, _d) = setup();
+    let target = {
+        let db = v.db().unwrap();
+        db.execute(
+            "INSERT INTO account_groups(name) VALUES ('Invented cards')",
+            [],
+        )
+        .unwrap();
+        db.execute("INSERT INTO accounts(group_id,name,kind,currency,external_ref) VALUES ((SELECT id FROM account_groups LIMIT 1),'Invented imported card','credit_card','EUR','imported-test')",[]).unwrap();
+        db.last_insert_rowid()
+    };
+    v.clone()
+        .import_advanzia_capture(
+            id,
+            BANK.into(),
+            v.advanzia_profile(id).unwrap().profile_id,
+            vec![body("APPROVED", "p", "-1", "TEST SHOP")],
+            "-1".into(),
+            Some(target),
+        )
+        .unwrap();
+    let a = v.list_accounts().unwrap();
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].id, target);
+    assert_eq!(a[0].name, "Invented imported card");
+    let (_, state) = connection(&v.db().unwrap(), id).unwrap();
+    assert!(state.target_account_id.is_none());
+    assert!(state.import_aliases.is_empty());
+    assert!(
+        v.clone()
+            .import_advanzia_capture(
+                id,
+                BANK.into(),
+                v.advanzia_profile(id).unwrap().profile_id,
+                vec![body("APPROVED", "q", "-2", "TEST SHOP")],
+                "-2".into(),
+                Some(target)
+            )
+            .is_err()
+    );
+    assert_eq!(rows(&v).len(), 1);
+}
+#[test]
+fn discard_is_explicit_scoped_and_tombstoned() {
+    let (v, id, _d) = setup();
+    let p = body("PENDING", "hold", "-1", "TEST SHOP");
+    sync(&v, id, vec![p.clone()], "0").unwrap();
+    let hold = v.advanzia_open_holds(id).unwrap()[0].id;
+    let other = v
+        .add_bank_connection(ConnectorKind::Advanzia, "Other".into(), "other-test".into())
+        .unwrap();
+    assert!(v.discard_advanzia_hold(other, hold).is_err());
+    v.discard_advanzia_hold(id, hold).unwrap();
+    sync(&v, id, vec![p], "0").unwrap();
+    assert!(v.advanzia_open_holds(id).unwrap().is_empty());
+}
+#[tokio::test]
+async fn adapter_never_logs_in_or_fetches_without_browser() {
+    let (v, id, _d) = setup();
+    let s = v.begin_sync(id, "".into(), false).unwrap();
+    assert!(matches!(
+        s.start().await,
+        Err(CoreError::BrowserLoginRequired { .. })
+    ));
+    assert!(
+        super::super::bank_catalog()
+            .iter()
+            .any(|b| b.kind == ConnectorKind::Advanzia)
+    );
+    assert_eq!(
+        ConnectorKind::from_str("advanzia"),
+        Some(ConnectorKind::Advanzia)
+    );
+}
+
+#[test]
+fn changing_login_rotates_profile_and_rejects_the_previous_session() {
+    let (v, id, _d) = setup();
+    let old = v.advanzia_profile(id).unwrap().profile_id;
+    v.update_bank_connection(id, "Testkarte".into(), "changed-fictional-login".into())
+        .unwrap();
+    let new = v.advanzia_profile(id).unwrap().profile_id;
+    assert_ne!(old, new);
+    assert!(
+        v.clone()
+            .import_advanzia_capture(
+                id,
+                BANK.into(),
+                old,
+                vec![body("APPROVED", "p", "-1", "TEST SHOP")],
+                "-1".into(),
+                None
+            )
+            .is_err()
+    );
+    assert!(rows(&v).is_empty());
+}
+#[test]
+fn archived_account_is_not_changed_by_a_fetch() {
+    let (v, id, _d) = setup();
+    sync(
+        &v,
+        id,
+        vec![body("APPROVED", "p1", "-10", "TEST SHOP")],
+        "-10",
+    )
+    .unwrap();
+    v.db()
+        .unwrap()
+        .execute("UPDATE accounts SET archived_unix=1", [])
+        .unwrap();
+    sync(
+        &v,
+        id,
+        vec![body("APPROVED", "p2", "-20", "TEST SHOP")],
+        "-30",
+    )
+    .unwrap();
+    assert_eq!(rows(&v).len(), 1);
+    assert_eq!(v.list_accounts().unwrap()[0].balance_cents, -1000);
+}
+
+#[test]
+fn authentication_method_is_persisted_per_connection_and_survives_import() {
+    let (v, id, _d) = setup();
+    let other = v
+        .add_bank_connection(ConnectorKind::Advanzia, "Other".into(), "other-test".into())
+        .unwrap();
+    assert_eq!(v.advanzia_profile(id).unwrap().auth_method, "sms");
+    v.set_advanzia_auth_method(id, "app".into()).unwrap();
+    sync(
+        &v,
+        id,
+        vec![body("APPROVED", "test", "-1", "TEST SHOP")],
+        "-1",
+    )
+    .unwrap();
+    assert_eq!(v.advanzia_profile(id).unwrap().auth_method, "app");
+    assert_eq!(v.advanzia_profile(other).unwrap().auth_method, "sms");
+    assert!(v.set_advanzia_auth_method(id, "untrusted".into()).is_err());
+    assert_eq!(v.advanzia_profile(id).unwrap().auth_method, "app");
+}
+
+#[test]
+fn bank_picker_finds_the_supported_portal_without_claiming_all_mastercards() {
+    for query in ["Advanzia", "mein.advanzia.com"] {
+        assert!(
+            super::super::bank_directory::search(query, vec![], 10)
+                .iter()
+                .any(|bank| bank.connector == Some(ConnectorKind::Advanzia))
+        );
+    }
+    assert!(
+        !super::super::bank_directory::search("Gebuehrenfrei", vec![], 10)
+            .iter()
+            .any(|bank| bank.connector == Some(ConnectorKind::Advanzia))
+    );
+}

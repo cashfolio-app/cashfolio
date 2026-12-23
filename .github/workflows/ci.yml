@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-tests:
+    name: Rust Core Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run girocrab-core unit tests
+        run: cargo test --manifest-path core/girocrab-core/Cargo.toml wallet_ext schema
+
+  android-build-and-test:
+    name: Android Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Android NDK & cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+          cargo install cargo-ndk --locked
+
+      - name: Build Rust core (arm64-v8a) & UniFFI bindings
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: ./scripts/build-rust-android.sh --abi arm64-v8a
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Kotlin unit tests & debug build
+        working-directory: android
+        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon

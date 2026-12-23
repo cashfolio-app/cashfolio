@@ -1,0 +1,84 @@
+[package]
+name = "girocrab-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "GiroCrab core: encrypted ledger, categorisation rules and bank connectors (UniFFI)"
+
+[lib]
+name = "girocrab_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+# `unsafe` only in src/sys.rs, the one file that lifts this (#948). Not the
+# workspace's `forbid`: that could not be lifted there.
+[lints.rust]
+unsafe_code = "deny"
+
+[features]
+# JSON (de)serialisation of the FFI records, for front ends without UniFFI
+# bindings (GiroCrabLinux). Off for the Swift app.
+serde = []
+# Exposes `fuzz_hooks` for `girocrab-core/fuzz` (cargo-fuzz). Off in every shipped build.
+fuzzing = []
+
+[dependencies]
+uniffi = { version = "0.33", features = ["tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl", "backup", "functions"] }
+zeroize = { version = "1.9", features = ["zeroize_derive"] }
+async-trait = "0.1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "form", "cookies", "query"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }
+base64 = "0.23"
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+rsa = { version = "0.10", features = ["encoding", "getrandom", "pkcs1v15", "hazmat"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
+sha2 = "0.11"
+aes = { version = "0.9", features = ["zeroize"] }
+cbc = { version = "0.2", features = ["alloc", "zeroize"] }
+des = { version = "0.9", features = ["zeroize"] } # required by FinTS RDH/RAH-10 key files; never used for vault encryption
+hmac = { version = "0.13", features = ["zeroize"] }
+pbkdf2 = "0.13"
+crypto-primes = { version = "0.7", default-features = false }
+sha1 = "0.11"
+jiff = "1.0.1"
+rand = "0.10"
+hex = "0.4"
+uuid = { version = "1", features = ["v4", "v5"] }
+url = "2"
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+simpleicons-rs = "16"
+miniz_oxide = "0.9.1"
+# GiroCode (EPC QR) matrix for every front end (#663).
+qrcode = { version = "0.15", default-features = false }
+# Watch-only Bitcoin wallets from an xpub/ypub/zpub: BIP32 public derivation
+# (secp256k1 point arithmetic) and address hashing (RIPEMD-160).
+k256 = { version = "0.14", default-features = false, features = ["arithmetic"] }
+ripemd = "0.2"
+rust_decimal = { version = "1.43.0", default-features = false, features = ["std"] }
+# XML parser for the payee check status report (pain.002) and the payment
+# invariant tests (#947). Pure Rust, no dependencies.
+roxmltree = "0.21"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Android keeps its zone data in an APEX path jiff does not search, so without
+# the bundled copy "today" would silently be the UTC date there.
+[target.'cfg(target_os = "android")'.dependencies]
+jiff = { version = "1.0.1", features = ["tzdb-bundle-always"] }
+# JNI entry point that initializes rustls-platform-verifier (android_jni.rs).
+jni = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "test-util"] }

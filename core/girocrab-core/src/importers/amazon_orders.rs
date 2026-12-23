@@ -1,0 +1,839 @@
+//! Amazon customer account ("Meine Bestellungen"): every order becomes one
+//! booking on a synthetic account, refunds become credit bookings.
+//!
+//! Amazon has no API and guards its login with WAF / captcha / 2FA, so the app
+//! signs in inside an embedded WKWebView (same keyless approach as the card
+//! portals). A script running in that logged-in page walks the order history,
+//! reads every order-details page and hands compact JSON ([`Capture`]) to
+//! [`Vault::import_amazon_orders`]. All interpretation (dates, amounts, refund
+//! detection) happens here so it is unit-testable without a browser.
+//!
+//! Ported from the MoneyMoney extension `amazon-bestellungen.lua`; Business /
+//! analytics-report handling is intentionally not included.
+
+use std::sync::{Arc, LazyLock};
+
+use regex::Regex;
+use rusqlite::OptionalExtension;
+use serde::Deserialize;
+
+use crate::connectors::{FetchResult, RemoteAccount, RemoteTransaction, SyncSummary, store_fetch};
+use crate::dates::{find_de_date, iso, month_from_name};
+use crate::error::CoreError;
+use crate::i18n::tr;
+use crate::models::{AccountKind, ConnectorKind};
+use crate::money::parse_cents;
+use crate::vault::Vault;
+
+/// JSON produced by the in-page scraper.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Capture {
+    #[serde(default)]
+    pub orders: Vec<Order>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Order {
+    /// e.g. `028-1234567-1234567` (or `D01-…` for digital orders)
+    pub code: String,
+    /// Order date as displayed, e.g. `12. März 2025`.
+    #[serde(default)]
+    pub date: String,
+    #[serde(default)]
+    pub items: Vec<Item>,
+    /// Order summary rows (label / value text), e.g. "Gesamtsumme" / "45,98 €".
+    #[serde(default)]
+    pub rows: Vec<Row>,
+    /// Details page said the order was cancelled before it was billed.
+    #[serde(default)]
+    pub cancelled: bool,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Item {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub qty: Option<u32>,
+    /// Product id from the item's `/dp/<ASIN>` link (#354); "" = no link.
+    #[serde(default)]
+    pub asin: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Row {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub bold: bool,
+}
+
+/// One normalised booking derived from an order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Booking {
+    pub id: String,
+    pub date: String,
+    pub cents: i64,
+    pub purpose: String,
+    pub text: &'static str,
+    /// ASINs of the purpose's items, comma separated, same order ("" = unknown).
+    pub item_refs: String,
+}
+
+/// "12. März 2025", "March 12, 2025", "12.03.2025" -> "2025-03-12".
+pub fn parse_date(s: &str) -> Option<String> {
+    static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").unwrap());
+    if let Some(d) = find_de_date(s) {
+        return Some(iso(d));
+    }
+    // the longest month word wins: "May be delayed, ordered March 12" is March
+    let month = s
+        .split(|c: char| !c.is_alphabetic())
+        .filter_map(|w| Some((w.chars().count(), month_from_name(w)?)))
+        .max_by_key(|&(len, _)| len)
+        .map(|(_, m)| m)?;
+    let nums: Vec<u32> = NUMBER
+        .find_iter(s)
+        .filter_map(|m| m.as_str().parse().ok())
+        .collect();
+    let year = *nums.iter().find(|n| **n >= 1990)?;
+    let day = *nums.iter().find(|n| (1..=31).contains(*n))?;
+    crate::dates::ymd(i32::try_from(year).ok()?, month, day).map(iso)
+}
+
+/// First price found in free text ("EUR 12,99", "12,99 €", "Gesamt: 1.234,56 €").
+/// Also accepts the English format amazon.de shows when the site language is
+/// English ("€1,329.00", "€45.98"); a German-only pattern read "€1,329.00" as
+/// 1,32 € and missed every amount below 1.000 €.
+pub fn price_cents(s: &str) -> Option<i64> {
+    static PRICE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"-?\s*(?:€\s*)?(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2}\b").unwrap()
+    });
+    let m = PRICE.find(s)?;
+    parse_cents(m.as_str()).ok()
+}
+
+fn has(label: &str, needles: &[&str]) -> bool {
+    let l = label.to_lowercase();
+    needles.iter().any(|n| l.contains(n))
+}
+
+/// Order grand total in cents: the "Gesamtsumme"/"Grand Total" row, else the
+/// last bold row (refund rows are never the total).
+fn total_cents(o: &Order) -> Option<i64> {
+    let rows = || {
+        o.rows
+            .iter()
+            .filter(|r| !has(&r.label, &["erstattung", "refund"]))
+    };
+    rows()
+        .filter(|r| {
+            has(
+                &r.label,
+                &[
+                    "gesamtsumme",
+                    "gesamtbetrag für",
+                    "grand total",
+                    "order total",
+                ],
+            )
+        })
+        .filter(|r| {
+            !has(
+                &r.label,
+                &["zwischensumme", "subtotal", "ohne mwst", "vor "],
+            )
+        })
+        .filter_map(|r| price_cents(&r.value))
+        .next_back()
+        .or_else(|| {
+            rows()
+                .filter(|r| r.bold)
+                .filter_map(|r| price_cents(&r.value))
+                .next_back()
+        })
+}
+
+/// ASINs of the items that appear in the purpose (same filter, same order),
+/// comma separated; "" if none is known. Only plain ASINs are kept.
+fn item_refs(o: &Order) -> String {
+    let refs: Vec<&str> = o
+        .items
+        .iter()
+        .filter(|i| !i.title.trim().is_empty())
+        .map(|i| {
+            let a = i.asin.trim();
+            if is_asin(a) { a } else { "" }
+        })
+        .collect();
+    if refs.iter().all(|a| a.is_empty()) {
+        String::new()
+    } else {
+        refs.join(",")
+    }
+}
+
+/// An ASIN is 10 upper-case letters / digits (ISBN-10 products included).
+pub fn is_asin(s: &str) -> bool {
+    s.len() == 10
+        && s.bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+}
+
+fn purpose(o: &Order) -> String {
+    let items: Vec<String> = o
+        .items
+        .iter()
+        .filter(|i| !i.title.trim().is_empty())
+        .map(|i| {
+            let t = i.title.split_whitespace().collect::<Vec<_>>().join(" ");
+            match i.qty {
+                Some(q) if q > 1 => format!("{q}× {t}"),
+                _ => t,
+            }
+        })
+        .collect();
+    if items.is_empty() {
+        format!("Bestellung {}", o.code)
+    } else {
+        format!("{} – Bestellung {}", items.join("; "), o.code)
+    }
+}
+
+/// Orders -> bookings. Cancelled / unbilled / undated orders are skipped.
+pub fn bookings(orders: &[Order]) -> Vec<Booking> {
+    let mut out = Vec::new();
+    for o in orders {
+        let code = o.code.trim();
+        let Some(date) = parse_date(&o.date) else {
+            continue;
+        };
+        if code.is_empty() || o.cancelled {
+            continue;
+        }
+        let purpose = purpose(o);
+        // 0,00 € orders (Audible credits, fully promo-covered) stay visible as 0 € bookings
+        if let Some(total) = total_cents(o).filter(|t| *t >= 0) {
+            out.push(Booking {
+                id: format!("amazon:{code}"),
+                date: date.clone(),
+                cents: -total,
+                purpose: purpose.clone(),
+                text: "Amazon-Bestellung",
+                item_refs: item_refs(o),
+            });
+        }
+        for (i, r) in o
+            .rows
+            .iter()
+            .filter(|r| has(&r.label, &["erstattung", "refund"]))
+            .enumerate()
+        {
+            if let Some(c) = price_cents(&r.value).filter(|c| *c > 0) {
+                out.push(Booking {
+                    id: format!("amazon-refund:{code}:{i}:{c}"),
+                    date: date.clone(),
+                    cents: c,
+                    purpose: format!("Erstattung für Bestellung {code}"),
+                    text: "Amazon-Erstattung",
+                    item_refs: String::new(),
+                });
+            }
+        }
+    }
+    out
+}
+
+fn to_fetch(connection_id: i64, name: &str, bookings: Vec<Booking>) -> FetchResult {
+    let account_ref = format!("amazon-orders-{connection_id}");
+    let transactions = bookings
+        .into_iter()
+        .map(|b| RemoteTransaction {
+            account_ref: account_ref.clone(),
+            external_id: b.id,
+            booking_date: b.date.clone(),
+            value_date: b.date,
+            amount_cents: b.cents,
+            currency: "EUR".into(),
+            counterparty: "Amazon".into(),
+            counterparty_iban: String::new(),
+            purpose: b.purpose,
+            booking_text: b.text.into(),
+            item_refs: b.item_refs,
+            ..Default::default()
+        })
+        .collect();
+    FetchResult {
+        accounts: vec![RemoteAccount {
+            external_ref: account_ref,
+            name: name.to_string(),
+            owner: String::new(),
+            iban: String::new(),
+            account_number: String::new(),
+            currency: "EUR".into(),
+            kind: AccountKind::Order,
+            balance_cents: 0,
+            balance_date: crate::connectors::today(),
+        }],
+        transactions,
+        state: None,
+        // orders are not a real balance: accumulate the imported bookings
+        adjust_balances: true,
+        ..Default::default()
+    }
+}
+
+/// Amazon has no API: a sync request always asks the app for the in-app
+/// browser login, which then calls [`Vault::import_amazon_orders`].
+pub struct WebOnlyConnector;
+
+#[async_trait::async_trait]
+impl crate::connectors::BankConnector for WebOnlyConnector {
+    async fn begin(
+        &mut self,
+        _ctx: &crate::connectors::ConnectContext,
+    ) -> crate::error::CoreResult<crate::connectors::Phase> {
+        Err(CoreError::BrowserLoginRequired {
+            message: tr("Bitte im Browser-Fenster bei Amazon anmelden.").into(),
+        })
+    }
+    async fn respond(
+        &mut self,
+        _ctx: &crate::connectors::ConnectContext,
+        _response: crate::connectors::ChallengeResponse,
+    ) -> crate::error::CoreResult<crate::connectors::Phase> {
+        Err(CoreError::BrowserLoginRequired {
+            message: tr("Bitte im Browser-Fenster bei Amazon anmelden.").into(),
+        })
+    }
+    async fn fetch(
+        &mut self,
+        _ctx: &crate::connectors::ConnectContext,
+    ) -> crate::error::CoreResult<FetchResult> {
+        Err(CoreError::BrowserLoginRequired {
+            message: tr("Bitte im Browser-Fenster bei Amazon anmelden.").into(),
+        })
+    }
+}
+
+fn parse_capture(json: &str) -> Vec<Booking> {
+    serde_json::from_str::<Capture>(json)
+        .map(|c| bookings(&c.orders))
+        .unwrap_or_default()
+}
+
+#[uniffi::export]
+impl Vault {
+    /// Imports the JSON captured from the Amazon order history (see module docs).
+    pub fn import_amazon_orders(
+        self: Arc<Self>,
+        connection_id: i64,
+        orders_json: String,
+    ) -> Result<SyncSummary, CoreError> {
+        let (kind, name) = self.portal_connection(connection_id)?;
+        if kind != ConnectorKind::AmazonOrders {
+            return Err(CoreError::InvalidInput {
+                message: "not an Amazon connection".into(),
+            });
+        }
+        let mut parsed = parse_capture(&orders_json);
+        // every order found was already known and skipped (#1035): nothing new
+        let none_sent =
+            serde_json::from_str::<Capture>(&orders_json).is_ok_and(|c| c.orders.is_empty());
+        if parsed.is_empty() && !none_sent {
+            return Err(CoreError::InvalidInput {
+                message: tr("Keine Bestellungen erkannt.").into(),
+            });
+        }
+        self.heal_amazon_amounts(connection_id, &mut parsed)?;
+        let summary = store_fetch(
+            &self,
+            kind,
+            connection_id,
+            to_fetch(connection_id, &name, parsed),
+        )?;
+        // Fold the import into the main file; best effort, it is committed.
+        let _ = self.checkpoint();
+        Ok(summary)
+    }
+}
+
+#[uniffi::export]
+impl Vault {
+    /// Codes of this login's orders whose booking is older than `reread_days`
+    /// (#1035): the fetch skips their detail pages. Younger ones are read again,
+    /// refunds and cancellations appear there later. `0` skips nothing ("Immer").
+    pub fn amazon_orders_to_skip(
+        self: Arc<Self>,
+        connection_id: i64,
+        reread_days: u32,
+    ) -> Result<Vec<String>, CoreError> {
+        if reread_days == 0 {
+            return Ok(Vec::new());
+        }
+        let Some(cutoff) = crate::dates::add_days(crate::dates::today(), -i64::from(reread_days))
+        else {
+            return Ok(Vec::new());
+        };
+        let db = self.db()?;
+        known_orders_before(&db, connection_id, &iso(cutoff))
+    }
+}
+
+/// Order codes (from `amazon:{code}` ids, deleted ones too) booked on the
+/// login's order account before `cutoff` (`YYYY-MM-DD`).
+fn known_orders_before(
+    db: &rusqlite::Connection,
+    connection_id: i64,
+    cutoff: &str,
+) -> Result<Vec<String>, CoreError> {
+    let mut st = db.prepare(
+        "SELECT substr(t.external_id, 8) FROM transactions t JOIN accounts a ON a.id = t.account_id
+          WHERE a.connection_id = ?1 AND a.external_ref = ?2
+            AND t.external_id LIKE 'amazon:%' AND t.booking_date < ?3
+          ORDER BY t.booking_date, t.external_id",
+    )?;
+    let codes = st
+        .query_map(
+            rusqlite::params![
+                connection_id,
+                format!("amazon-orders-{connection_id}"),
+                cutoff
+            ],
+            |r| r.get(0),
+        )?
+        .collect::<Result<_, _>>()?;
+    Ok(codes)
+}
+
+impl Vault {
+    /// Order bookings already stored with a different total (e.g. the wrong
+    /// 1,32 € read from "€1,329.00" by an older parser) are corrected in place;
+    /// `store_fetch` only inserts new ids. The synthetic balance follows.
+    fn heal_amazon_amounts(
+        &self,
+        connection_id: i64,
+        parsed: &mut [Booking],
+    ) -> Result<(), CoreError> {
+        let account_ref = format!("amazon-orders-{connection_id}");
+        let db = self.db()?;
+        // one transaction for every correction: amount and balance commit
+        // together, so a retry after a failure applies both again
+        let tx = db.unchecked_transaction()?;
+        let Ok(acc_id) = tx.query_row(
+            "SELECT id FROM accounts WHERE connection_id = ?1 AND external_ref = ?2 AND archived_unix IS NULL AND deleted_ms IS NULL",
+            rusqlite::params![connection_id, account_ref],
+            |r| r.get::<_, i64>(0),
+        ) else {
+            return Ok(());
+        };
+        for b in parsed {
+            // Refund ids historically include the amount. A rising cumulative
+            // refund is the same captured row, not an additional credit.
+            let prefix =
+                b.id.starts_with("amazon-refund:")
+                    .then(|| format!("{}:", b.id.rsplit_once(':').expect("refund id").0));
+            let read =
+                |r: &rusqlite::Row<'_>| -> rusqlite::Result<(i64, String, i64, i64, Option<i64>)> {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                };
+            let mut old = tx
+                .query_row(
+                    "SELECT id, external_id, amount_cents, amount_ms, deleted_ms FROM transactions
+                 WHERE account_id=?1 AND external_id=?2",
+                    rusqlite::params![acc_id, b.id],
+                    read,
+                )
+                .optional()?;
+            if old.is_none()
+                && let Some(prefix) = prefix
+            {
+                // Indexed range lookup, not one full account scan per order.
+                let upper = format!("{prefix}\u{10ffff}");
+                old = tx.query_row(
+                    "SELECT id, external_id, amount_cents, amount_ms, deleted_ms FROM transactions
+                     WHERE account_id=?1 AND external_id>=?2 AND external_id<?3
+                     ORDER BY id DESC LIMIT 1",
+                    rusqlite::params![acc_id, prefix, upper], read,
+                ).optional()?;
+            }
+            if let Some((id, external_id, old, amount_ms, deleted)) = old {
+                if deleted.is_some() {
+                    b.id = external_id;
+                    continue;
+                }
+                if old != b.cents {
+                    let stamp = crate::dates::now_ms().max(amount_ms + 1);
+                    tx.execute(
+                        "UPDATE transactions SET amount_cents=?1, amount_ms=?3 WHERE id=?2",
+                        rusqlite::params![b.cents, id, stamp],
+                    )?;
+                    tx.execute(
+                        "UPDATE accounts SET balance_cents=balance_cents+?1 WHERE id=?2",
+                        rusqlite::params![b.cents - old, acc_id],
+                    )?;
+                    // splits summed to the old amount (#1471): the correction
+                    // invalidates the allocation — dropped and STAMPED newer in
+                    // the same transaction, so the empty state survives the
+                    // next field merge against a peer's stale allocation
+                    tx.execute(
+                        "UPDATE transactions SET splits_ms = MAX(?2, splits_ms + 1)
+                          WHERE id = ?1
+                            AND EXISTS(SELECT 1 FROM transaction_splits WHERE transaction_id = ?1)",
+                        rusqlite::params![id, stamp],
+                    )?;
+                    tx.execute(
+                        "DELETE FROM transaction_splits WHERE transaction_id = ?1",
+                        rusqlite::params![id],
+                    )?;
+                    // the booking keeps the tags of its parts (#2773)
+                    crate::tags::normalize_part_tags(&tx, Some(id))?;
+                    crate::planning::enforce_split_rules_for(&tx, id)?;
+                }
+                // Keep the original stable booking key (also used by sync and
+                // attachments); store_fetch must recognise this as the same row.
+                b.id = external_id;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn order(json: &str) -> Order {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(parse_date("12. März 2025").as_deref(), Some("2025-03-12"));
+        assert_eq!(parse_date("3. Januar 2024").as_deref(), Some("2024-01-03"));
+        assert_eq!(parse_date("March 12, 2025").as_deref(), Some("2025-03-12"));
+        assert_eq!(
+            parse_date("Order placed\nMay 3, 2025").as_deref(),
+            Some("2025-05-03")
+        );
+        assert_eq!(
+            parse_date("May be delayed, ordered March 12, 2025").as_deref(),
+            Some("2025-03-12")
+        );
+        assert_eq!(parse_date("05.11.2025").as_deref(), Some("2025-11-05"));
+        assert_eq!(parse_date("bald"), None);
+        assert_eq!(parse_date("31.02.2025"), None);
+        assert_eq!(parse_date("Bestellung 112.03.2025"), None);
+        assert_eq!(parse_date("am 29.02.2024.").as_deref(), Some("2024-02-29"));
+    }
+
+    #[test]
+    fn prices() {
+        assert_eq!(price_cents("169,98€"), Some(16998));
+        assert_eq!(price_cents("EUR 1.234,56"), Some(123456));
+        assert_eq!(price_cents("-5,00 €"), Some(-500));
+        assert_eq!(price_cents("gratis"), None);
+        // English site language on amazon.de
+        assert_eq!(price_cents("€1,329.00"), Some(132900));
+        assert_eq!(price_cents("€45.98"), Some(4598));
+        assert_eq!(price_cents("-€5.00"), Some(-500));
+        assert_eq!(price_cents("€0.00"), Some(0));
+    }
+
+    #[test]
+    fn english_site_language_order_totals() {
+        // amazon.de with English UI: "€1,329.00" used to become -1,32 €, and
+        // every order below 1.000 € ("€45.98") produced no booking at all.
+        let iphone = order(
+            r#"{"code":"302-1","date":"February 14, 2026","items":[{"title":"Apple iPhone 17 Pro Max 256 GB"}],
+                "rows":[{"label":"Item(s) Subtotal:","value":"€1,329.00"},
+                        {"label":"Postage & Packing:","value":"€0.00"},
+                        {"label":"Total before VAT:","value":"€1,116.81"},
+                        {"label":"Grand Total:","value":"€1,329.00","bold":true}]}"#,
+        );
+        let small = order(
+            r#"{"code":"302-2","date":"March 1, 2026",
+                "rows":[{"label":"Item(s) Subtotal:","value":"€45.98"},
+                        {"label":"Grand Total:","value":"€45.98","bold":true},
+                        {"label":"Refund Total","value":"€10.00"}]}"#,
+        );
+        let b = bookings(&[iphone, small]);
+        assert_eq!(b.len(), 3);
+        assert_eq!((b[0].cents, b[0].date.as_str()), (-132900, "2026-02-14"));
+        assert_eq!(b[1].cents, -4598);
+        assert_eq!(b[2].cents, 1000);
+    }
+
+    #[test]
+    fn order_becomes_debit_and_refund_credit() {
+        let o = order(
+            r#"{"code":"028-1234567-1234567","date":"12. März 2025",
+                "items":[{"title":"USB-Kabel","qty":2},{"title":"Buch"}],
+                "rows":[{"label":"Zwischensumme:","value":"40,00 €"},
+                        {"label":"Gesamtsumme:","value":"45,98 €","bold":true},
+                        {"label":"Erstattung gesamt","value":"10,00 €"}]}"#,
+        );
+        let b = bookings(&[o]);
+        assert_eq!(b.len(), 2);
+        assert_eq!((b[0].cents, b[0].date.as_str()), (-4598, "2025-03-12"));
+        assert_eq!(b[0].id, "amazon:028-1234567-1234567");
+        assert!(b[0].purpose.contains("2× USB-Kabel; Buch"));
+        assert_eq!(b[1].cents, 1000);
+    }
+
+    #[test]
+    fn cancelled_or_undated_orders_are_skipped() {
+        let c = order(
+            r#"{"code":"1","date":"1. Mai 2025","cancelled":true,"rows":[{"label":"Gesamtsumme","value":"9,99 €"}]}"#,
+        );
+        let u =
+            order(r#"{"code":"2","date":"","rows":[{"label":"Gesamtsumme","value":"9,99 €"}]}"#);
+        assert!(bookings(&[c, u]).is_empty());
+    }
+
+    #[test]
+    fn digital_order_total_ignores_pre_tax_row() {
+        let o = order(
+            r#"{"code":"D01-1","date":"9. November 2026","rows":[{"label":"Artikel-Zwischensumme:","value":"9,30 €"},{"label":"Gesamtbetrag vor Steuern:","value":"8,40 €"},{"label":"MwSt:","value":"1,59 €"},{"label":"Gesamtbetrag für diese Bestellung:","value":"9,99 €"}]}"#,
+        );
+        assert_eq!(bookings(&[o])[0].cents, -999);
+    }
+
+    #[test]
+    fn zero_euro_order_is_kept_as_zero_booking() {
+        let o = order(
+            r#"{"code":"D01-2","date":"3. November 2026","items":[{"title":"Hörbuch"}],"rows":[{"label":"Artikel-Zwischensumme:","value":"0,00 €"},{"label":"Gesamtbetrag für diese Bestellung:","value":"0,00 €"}]}"#,
+        );
+        let b = bookings(&[o]);
+        assert_eq!(b.len(), 1);
+        assert_eq!(b[0].cents, 0);
+        assert!(b[0].purpose.contains("Hörbuch"));
+    }
+
+    #[test]
+    fn falls_back_to_last_bold_row() {
+        let o = order(
+            r#"{"code":"3","date":"1. Mai 2025","rows":[{"label":"Summe","value":"7,00 €"},{"label":"Endbetrag","value":"8,50 €","bold":true}]}"#,
+        );
+        assert_eq!(bookings(&[o])[0].cents, -850);
+    }
+
+    #[test]
+    fn item_refs_follow_the_purpose_items() {
+        let o = order(
+            r#"{"code":"302-1","date":"1. Mai 2025","items":[
+                {"title":"USB-Kabel","qty":2,"asin":"B08XYZ1234"},
+                {"title":"  "},
+                {"title":"Buch"},
+                {"title":"Stuhl","asin":"nicht gültig"},
+                {"title":"Lampe","asin":"3453146883"}],
+              "rows":[{"label":"Gesamtsumme","value":"9,00 €","bold":true}]}"#,
+        );
+        let b = &bookings(&[o])[0];
+        // one entry per purpose item (the blank title is skipped), "" = unknown
+        assert_eq!(
+            b.purpose,
+            "2× USB-Kabel; Buch; Stuhl; Lampe – Bestellung 302-1"
+        );
+        assert_eq!(b.item_refs, "B08XYZ1234,,,3453146883");
+        // the purpose stays free of product ids
+        assert!(!b.purpose.contains("B08XYZ1234"));
+        // no ASIN at all: nothing stored
+        let none = order(
+            r#"{"code":"302-2","date":"1. Mai 2025","items":[{"title":"Buch"}],
+                "rows":[{"label":"Gesamtsumme","value":"9,00 €","bold":true}]}"#,
+        );
+        assert_eq!(bookings(&[none])[0].item_refs, "");
+        assert!(is_asin("B0ABCDEFGH") && !is_asin("b0abcdefgh") && !is_asin("B0ABC"));
+    }
+
+    #[test]
+    fn reimport_stores_item_refs_on_the_booking() {
+        let p_dir = crate::test_support::TempDir::new("girocrab-amazon-asin");
+        let p = p_dir.join("v.db");
+        let v = Vault::open(p.to_string_lossy().to_string(), vec![8u8; 32]).unwrap();
+        let conn = v
+            .add_bank_connection(
+                ConnectorKind::AmazonOrders,
+                "Amazon Bestellungen".into(),
+                String::new(),
+            )
+            .unwrap();
+        let rows = r#""rows":[{"label":"Grand Total:","value":"€12.00","bold":true}]"#;
+        let refs = |v: &Arc<Vault>| -> Vec<String> {
+            v.list_transactions(Default::default())
+                .unwrap()
+                .transactions
+                .into_iter()
+                .map(|t| t.item_refs)
+                .collect()
+        };
+        // imported before product ids were captured
+        let old = format!(
+            r#"{{"orders":[{{"code":"302-1","date":"February 14, 2026","items":[{{"title":"Kabel"}}],{rows}}}]}}"#
+        );
+        Arc::clone(&v).import_amazon_orders(conn, old).unwrap();
+        assert_eq!(refs(&v), vec![String::new()]);
+        let new = format!(
+            r#"{{"orders":[{{"code":"302-1","date":"February 14, 2026","items":[{{"title":"Kabel","asin":"B08XYZ1234"}}],{rows}}}]}}"#
+        );
+        Arc::clone(&v)
+            .import_amazon_orders(conn, new.clone())
+            .unwrap();
+        assert_eq!(refs(&v), vec!["B08XYZ1234".to_string()]);
+        // a later import never replaces a stored value
+        let other = new.replace("B08XYZ1234", "B0OTHER123");
+        Arc::clone(&v).import_amazon_orders(conn, other).unwrap();
+        assert_eq!(refs(&v), vec!["B08XYZ1234".to_string()]);
+        let _ = std::fs::remove_file(p);
+    }
+
+    #[test]
+    fn reimport_corrects_wrong_stored_total() {
+        let p_dir = crate::test_support::TempDir::new("girocrab-amazon");
+        let p = p_dir.join("v.db");
+        let v = Vault::open(p.to_string_lossy().to_string(), vec![7u8; 32]).unwrap();
+        let conn = v
+            .add_bank_connection(
+                ConnectorKind::AmazonOrders,
+                "Amazon Bestellungen".into(),
+                String::new(),
+            )
+            .unwrap();
+        let acc = format!("amazon-orders-{conn}");
+        let wrong = vec![Booking {
+            id: "amazon:302-1".into(),
+            date: "2026-02-14".into(),
+            cents: -132,
+            purpose: "iPhone".into(),
+            text: "Amazon-Bestellung",
+            item_refs: String::new(),
+        }];
+        store_fetch(
+            &v,
+            ConnectorKind::AmazonOrders,
+            conn,
+            to_fetch(conn, "Amazon", wrong),
+        )
+        .unwrap();
+        let json = r#"{"orders":[{"code":"302-1","date":"February 14, 2026","items":[{"title":"iPhone"}],
+            "rows":[{"label":"Grand Total:","value":"€1,329.00","bold":true}]}]}"#;
+        Arc::clone(&v)
+            .import_amazon_orders(conn, json.into())
+            .unwrap();
+        let db = v.db().unwrap();
+        let (amount, balance): (i64, i64) = db
+            .query_row(
+                "SELECT t.amount_cents, a.balance_cents FROM transactions t JOIN accounts a ON a.id = t.account_id
+                 WHERE a.external_ref = ?1",
+                [acc],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((amount, balance), (-132900, -132900));
+        drop(db);
+        let _ = std::fs::remove_file(p);
+    }
+
+    fn amazon_vault(tag: &str) -> (crate::test_support::TempDir, Arc<Vault>, i64) {
+        let dir = crate::test_support::TempDir::new(tag);
+        let v = Vault::open(
+            dir.join("v.db").to_string_lossy().to_string(),
+            vec![6u8; 32],
+        )
+        .unwrap();
+        let conn = v
+            .add_bank_connection(ConnectorKind::AmazonOrders, "Amazon".into(), String::new())
+            .unwrap();
+        (dir, v, conn)
+    }
+
+    fn stored(v: &Vault, conn: i64, bookings: &[(&str, &str)]) {
+        let b = bookings
+            .iter()
+            .map(|(id, date)| Booking {
+                id: (*id).into(),
+                date: (*date).into(),
+                cents: -100,
+                purpose: "x".into(),
+                text: "Amazon-Bestellung",
+                item_refs: String::new(),
+            })
+            .collect();
+        store_fetch(
+            v,
+            ConnectorKind::AmazonOrders,
+            conn,
+            to_fetch(conn, "Amazon", b),
+        )
+        .unwrap();
+    }
+
+    /// #1035: known orders before the cutoff are not read again; younger ones
+    /// are, because refunds and cancellations show up later.
+    #[test]
+    fn known_orders_before_the_cutoff_are_skipped() {
+        let (_dir, v, conn) = amazon_vault("girocrab-amazon-known");
+        stored(
+            &v,
+            conn,
+            &[
+                ("amazon:302-old", "2026-05-01"),
+                ("amazon:302-new", "2026-11-01"),
+                ("amazon-refund:302-old:0:500", "2026-05-01"),
+            ],
+        );
+        let (_dir2, other, other_conn) = amazon_vault("girocrab-amazon-known-other");
+        stored(
+            &other,
+            other_conn,
+            &[("amazon:302-elsewhere", "2026-01-01")],
+        );
+        let db = v.db().unwrap();
+        assert_eq!(
+            known_orders_before(&db, conn, "2026-08-23").unwrap(),
+            vec!["302-old".to_string()]
+        );
+        assert!(
+            known_orders_before(&db, conn + 1, "2026-08-23")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// "Immer": every order is read again, as before.
+    #[test]
+    fn reread_always_skips_nothing() {
+        let (_dir, v, conn) = amazon_vault("girocrab-amazon-always");
+        stored(&v, conn, &[("amazon:302-old", "2015-05-01")]);
+        assert!(
+            Arc::clone(&v)
+                .amazon_orders_to_skip(conn, 0)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            Arc::clone(&v).amazon_orders_to_skip(conn, 90).unwrap(),
+            vec!["302-old".to_string()]
+        );
+    }
+
+    /// Every order found was skipped: the fetch ends normally with 0 new bookings.
+    #[test]
+    fn import_without_orders_is_a_normal_result() {
+        let (_dir, v, conn) = amazon_vault("girocrab-amazon-none");
+        let s = Arc::clone(&v)
+            .import_amazon_orders(conn, r#"{"orders":[]}"#.into())
+            .unwrap();
+        assert_eq!(s.transactions_imported, 0);
+        // a capture whose orders cannot be read is still an error
+        assert!(
+            Arc::clone(&v)
+                .import_amazon_orders(conn, r#"{"orders":[{"code":"","date":"bald"}]}"#.into())
+                .is_err()
+        );
+    }
+}

@@ -1,0 +1,113 @@
+# ------------------------------------------------------------------
+# CashFolio – strict ignore list. Nothing personal may ever be committed.
+# ------------------------------------------------------------------
+
+# --- Personal local files (never commit) ---
+do-not-read/
+msci-world-trades.md
+
+# --- Your money data (encrypted or not, never commit it) ---
+*.girocrab
+!core/girocrab-core/tests/fixtures/*.girocrab
+*.girocrab-wal
+*.girocrab-shm
+*.cashcrab
+*.cashcrab-wal
+*.cashcrab-shm
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlcipher
+vault/
+# …but not the Rust module directory of `vault.rs`
+!core/girocrab-core/src/vault/
+vaults/
+tresor/
+*.mt940
+*.sta
+*.camt
+*.csv
+!core/girocrab-core/tests/fixtures/c24_categories.csv
+exports/
+
+# --- Secrets / credentials / signing ---
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+keystore.properties
+*.rdh
+*.rah10
+*.p12
+*.mobileprovision
+secrets*
+credentials*
+**/fints-product-id*
+**/api-keys*
+
+# --- Rust ---
+target/
+**/*.rs.bk
+
+# --- Android build outputs & generated Rust bindings ---
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/app/src/main/generated/
+local.properties
+
+# --- Generated Apple bindings / XCFramework (rebuild with scripts/build-xcframework.sh) ---
+generated/
+*.xcframework/
+
+# --- Swift / Xcode (future iOS app) ---
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+Package.resolved
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# --- Local tool environments ---
+.pixi/
+.envrc
+.direnv/
+
+# --- Python bytecode ---
+__pycache__/
+*.py[cod]
+
+# --- OS / editors ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Logs / build artifacts / temp ---
+*.log
+*.jsonl
+build/
+**/build/
+dist/
+tmp/
+
+# --- cargo-fuzz ---
+core/girocrab-core/fuzz/corpus/
+core/girocrab-core/fuzz/artifacts/
+core/girocrab-core/fuzz/Cargo.lock
+/secrets

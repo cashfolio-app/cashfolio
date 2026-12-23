@@ -1,0 +1,21 @@
+[package]
+name = "uniffi-bindgen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/main.rs"
+
+[dependencies]
+uniffi = { version = "0.33", features = ["cli"] }
+
+[[bin]]
+name = "uniffi-bindgen-swift"
+path = "src/swift.rs"
+
+[lints]
+workspace = true

@@ -1,0 +1,91 @@
+# Privacy Policy — CashFolio
+
+**Effective Date:** December 2026  
+**App Name:** CashFolio (`de.cashfolio.app`)  
+**License:** GNU GPL v3.0 or later
+
+CashFolio is designed from the ground up as a **local-first, privacy-respecting** personal finance application. We do not operate cloud servers that store your financial data, we do not track you, and we do not sell or share your information.
+
+---
+
+## 1. Zero Analytics, Tracking, Ads, or Crash Reporting
+
+CashFolio does **not** include:
+
+- Analytics or telemetry SDKs (e.g., no Google Analytics, no Firebase Analytics, no Mixpanel)
+- Advertising or attribution SDKs
+- Automated crash-reporting or session-replay services
+- User accounts, cloud profiles, or remote databases operated by the developer
+
+We never receive your name, email address, IP address, device identifiers, account balances, or transaction history.
+
+---
+
+## 2. On-Device Encrypted Storage
+
+All financial data you create, import, or sync in CashFolio — including accounts, transactions, splits, categories, tags, budgets, recurring rules, and investment positions — is stored **exclusively on your device** inside an **AES-256 encrypted SQLCipher database**.
+
+- Your vault is unlocked only locally using your passphrase and/or Android Biometric authentication.
+- If you create backups or export files (e.g., encrypted vault files or CSV exports), those files are saved only where you explicitly choose on your device or storage provider.
+
+---
+
+## 3. User-Initiated Network Connections
+
+CashFolio operates offline by default. Network requests are made **only when you explicitly trigger a feature** that requires external data, directly from your device to the respective third-party endpoint without any intermediary CashFolio server:
+
+1. **Direct Bank Sync (FinTS 3.0 & Enable Banking PSD2)**
+   - When you configure a bank connection and trigger a sync, CashFolio connects directly from your device to your bank's FinTS 3.0 server or to the Enable Banking PSD2 gateway that you authorize.
+   - Banking credentials, PINs/TANs, and PSD2 tokens are never sent to the CashFolio developer. Any locally retained session tokens or bank connection metadata are stored inside your encrypted on-device vault.
+2. **Investment Market Quotes (Yahoo Finance & OpenFIGI)**
+   - When you refresh ETF/stock prices or look up a security by ISIN/ticker, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol or ISIN**.
+   - No personal identifiers, account numbers, share quantities, purchase prices, or portfolio totals are ever transmitted.
+3. **One-Time Migration from Wallet by BudgetBakers (Optional)**
+   - If you choose the API import option, you paste a BudgetBakers API token to download your accounts and transactions directly from BudgetBakers to your device.
+   - The API token is used **solely in memory for that one-time import and is never saved** to disk, preferences, logs, or the vault.
+   - Alternatively, you can migrate completely offline using a CSV export file.
+
+---
+
+## 4. Device Permissions
+
+CashFolio requests only the minimum Android permissions required for its features:
+
+- **Internet (`INTERNET`)** — Used exclusively for the user-initiated direct connections listed in Section 3.
+- **Biometrics (`USE_BIOMETRIC`)** — Optional local biometric unlock for your encrypted vault; biometric data is handled entirely by Android and never accessed by CashFolio.
+
+---
+
+## 5. Children's Privacy
+
+CashFolio does not knowingly collect any personal information from anyone, including children under the age of 13 (or the applicable age of digital consent in your jurisdiction).
+
+---
+
+## 6. Changes to This Policy
+
+If this Privacy Policy is updated, the revised version will be published in the CashFolio repository and on the hosted Privacy Policy page with an updated effective date.
+
+---
+
+## 7. Contact
+
+If you have questions about this Privacy Policy or CashFolio's data practices, please open an issue on the project's GitHub repository:
+
+- **Repository:** <https://github.com/GiroCrab/GiroCrab>
+
+---
+
+## Google Play Data Safety — Answers Summary
+
+Use the following answers when completing the **App content → Data safety** form in Google Play Console:
+
+| Google Play Data Safety Question | Answer |
+| --- | --- |
+| Does your app collect or share any of the required user data types? | **No** *(No data collected, no data shared)* |
+| Is all of the user data collected by your app encrypted in transit? | **N/A** *(No data collected)* |
+| Do you provide a way for users to request that their data is deleted? | **N/A** *(All data is local on-device; uninstalling or deleting the vault removes it immediately)* |
+| Independent security review | **No** |
+| **Store listing summary badge** | **No data shared with third parties · No data collected** |
+
+> **Note for Play Console review:** Direct user-initiated connections to the user's own bank (FinTS 3.0 / Enable Banking PSD2) and anonymous public ticker lookups (Yahoo Finance / OpenFIGI) do not constitute developer data collection or third-party data sharing under Google Play's Data Safety definitions.
