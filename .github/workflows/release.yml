@@ -53,7 +53,7 @@ jobs:
           cargo install cargo-ndk --locked
 
       - name: Run Rust core tests
-        run: cargo test --manifest-path core/girocrab-core/Cargo.toml wallet_ext schema
+        run: cargo test --manifest-path core/girocrab-core/Cargo.toml --lib -- wallet_ext schema
 
       - name: Build multi-ABI Rust core (arm64-v8a + armeabi-v7a)
         env:

@@ -22,7 +22,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Run girocrab-core unit tests
-        run: cargo test --manifest-path core/girocrab-core/Cargo.toml wallet_ext schema
+        run: cargo test --manifest-path core/girocrab-core/Cargo.toml --lib -- wallet_ext schema
 
   android-build-and-test:
     name: Android Build & Unit Tests
