@@ -41,11 +41,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install Android NDK & cargo-ndk
+      - uses: taiki-e/install-action@cargo-ndk
+
+      - name: Install Android NDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          cargo install cargo-ndk --locked
 
       - name: Build Rust core (arm64-v8a) & UniFFI bindings
         run: ./scripts/build-rust-android.sh --abi arm64-v8a
@@ -54,4 +55,6 @@ jobs:
 
       - name: Run Kotlin unit tests & debug build
         working-directory: android
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+        run: |
+          ./gradlew testDebugUnitTest --no-daemon --max-workers=2
+          ./gradlew assembleDebug --no-daemon --max-workers=2

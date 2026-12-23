@@ -47,11 +47,12 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install Android NDK & cargo-ndk
+      - uses: taiki-e/install-action@cargo-ndk
+
+      - name: Install Android NDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          cargo install cargo-ndk --locked
 
       - name: Run Rust core tests
         run: cargo test --manifest-path core/girocrab-core/Cargo.toml --lib -- wallet_ext schema
@@ -81,7 +82,9 @@ jobs:
           CASHFOLIO_KEY_ALIAS: ${{ secrets.CASHFOLIO_KEY_ALIAS }}
           CASHFOLIO_KEY_PASSWORD: ${{ secrets.CASHFOLIO_KEY_PASSWORD }}
         run: |
-          ./gradlew testDebugUnitTest bundleRelease assembleRelease --no-daemon
+          ./gradlew testDebugUnitTest --no-daemon --max-workers=2
+          ./gradlew bundleRelease --no-daemon --max-workers=2
+          ./gradlew assembleRelease --no-daemon --max-workers=2
 
       - name: Prepare release artifacts
         run: |
