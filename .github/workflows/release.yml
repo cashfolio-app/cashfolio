@@ -62,10 +62,13 @@ jobs:
         run: ./scripts/build-rust-android.sh --abi arm64-v8a --abi armeabi-v7a
 
       - name: Decode upload keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/cashfolio-upload.jks"
-          echo "CASHFOLIO_STORE_FILE=$RUNNER_TEMP/cashfolio-upload.jks" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cashfolio-upload.jks"
+            echo "CASHFOLIO_STORE_FILE=$RUNNER_TEMP/cashfolio-upload.jks" >> "$GITHUB_ENV"
+          fi
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -105,8 +108,19 @@ jobs:
             dist/CashFolio-${{ steps.ver.outputs.tag }}.apk
             dist/SHA256SUMS.txt
 
+      - name: Check Google Play credentials
+        id: play_creds
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_JSON" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Upload Play AAB to Google Play Console
-        if: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        if: steps.play_creds.outputs.enabled == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
