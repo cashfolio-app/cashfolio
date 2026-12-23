@@ -7,7 +7,11 @@ import de.girocrab.wallet.investments.PortfolioTracker
 import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.TrackedPosition
 import de.girocrab.wallet.model.AutoCategorizer
+import de.girocrab.wallet.model.BudgetAnalytics
 import de.girocrab.wallet.model.BudgetBakersApiImporter
+import de.girocrab.wallet.model.BudgetPeriod
+import de.girocrab.wallet.model.BudgetTrackStatus
+import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletCategoryCatalog
 import de.girocrab.wallet.model.WalletViewModel
 import de.girocrab.wallet.sync.BankDiscoveryResolver
@@ -1152,5 +1156,318 @@ class WalletLogicTest {
         assertEquals(PreferredSyncProtocol.FINTS, allResults[0].preferredProtocol)
         assertEquals(PreferredSyncProtocol.FINTS, allResults[1].preferredProtocol)
         assertEquals(PreferredSyncProtocol.PSD2, allResults[2].preferredProtocol)
+    }
+
+    @Test
+    fun budgetAnalytics_forecastMath_splitsNeutralExclusionAndDeltaPcts() {
+        fun cat(
+            id: Long,
+            name: String,
+            parentId: Long? = null,
+            role: uniffi.girocrab_core.CategoryRole = uniffi.girocrab_core.CategoryRole.CONSUMPTION,
+        ) = uniffi.girocrab_core.Category(
+            id = id, parentId = parentId, name = name, editName = name, sfSymbol = "", colorHex = "#00B87C",
+            sortOrder = 0, depth = 0u, path = name, ownTotalCents = 0L, totalCents = 0L,
+            transactionCount = 0u, budgetCents = null, role = role, effectiveRole = role, inheritedRole = role,
+        )
+
+        fun booking(
+            id: Long,
+            dateIso: String,
+            amountCents: Long,
+            categoryId: Long?,
+            accountId: Long = 1L,
+            counterparty: String = "Shop",
+            tags: List<uniffi.girocrab_core.BookingTag> = emptyList(),
+            splitCount: UInt = 0u,
+        ) = uniffi.girocrab_core.Booking(
+            id = id,
+            accountId = accountId,
+            accountName = "Giro",
+            bookingDate = dateIso,
+            valueDate = dateIso,
+            amountCents = amountCents,
+            currency = "EUR",
+            counterparty = counterparty,
+            counterpartyIban = "",
+            purpose = "",
+            bookingText = "",
+            categoryId = categoryId,
+            categoryName = "",
+            categoryPath = "",
+            categoryColorHex = "",
+            categorySymbol = "",
+            categorySource = uniffi.girocrab_core.CategorySource.MANUAL,
+            ruleId = null,
+            checked = false,
+            merchant = uniffi.girocrab_core.MerchantInfo(
+                key = "", name = "", domain = "", monogram = "", colorHex = "", sfSymbol = "",
+                kind = uniffi.girocrab_core.MerchantKind.SUPERMARKET, known = false, isin = "",
+                wkn = "", assetClass = "", svgPath = "", iconSlug = "",
+                domainCandidates = emptyList(), domainSource = "", isPerson = false,
+            ),
+            merchantName = counterparty,
+            merchantDomain = null,
+            merchantSvgPath = null,
+            merchantHexColor = "",
+            paymentMethod = "",
+            flow = if (amountCents > 0L) uniffi.girocrab_core.FlowKind.INCOME else uniffi.girocrab_core.FlowKind.CONSUMPTION,
+            cleanPurpose = "",
+            accountKind = uniffi.girocrab_core.AccountKind.CHECKING,
+            documentCount = 0u,
+            note = "",
+            purposeCode = "",
+            gvc = "",
+            salaryFlag = null,
+            isSalary = false,
+            recurrenceKey = "",
+            isPending = false,
+            itemRefs = "",
+            tags = tags,
+            splitCount = splitCount,
+        )
+
+        val categories = listOf(
+            cat(1L, "Food"),
+            cat(2L, "Groceries", parentId = 1L),
+            cat(3L, "Transfer", role = uniffi.girocrab_core.CategoryRole.NEUTRAL),
+            cat(4L, "Other"),
+        )
+        val tagWork = uniffi.girocrab_core.BookingTag(
+            id = 10L, name = "Essential", colorHex = "#1E88E5",
+        )
+        // Monthly budget starting day 1: April 2026 has 30 days.
+        // today = 2026-04-10 -> daysElapsed = 10, remainingDays = 20.
+        val today = LocalDate.of(2026, 4, 10)
+        val budget = WalletBudgetStatus(
+            id = "b-food",
+            name = "Food Budget",
+            period = BudgetPeriod.MONTHLY,
+            amountCents = 600_00L, // 600 EUR
+            currency = "EUR",
+            categoryIds = setOf(1L, 2L),
+        )
+
+        val bookings = listOf(
+            // Current period matching: 150 EUR + 50 EUR (split part) = 200 EUR
+            booking(1L, "2026-04-02", -150_00L, categoryId = 2L, tags = listOf(tagWork)),
+            booking(2L, "2026-04-05", -80_00L, categoryId = null, splitCount = 2u),
+            // Positive income -> ignored
+            booking(3L, "2026-04-06", 500_00L, categoryId = 2L),
+            // Neutral transfer -> ignored
+            booking(4L, "2026-04-07", -100_00L, categoryId = 3L),
+            // Unrelated category -> ignored
+            booking(5L, "2026-04-08", -90_00L, categoryId = 4L),
+            // Previous period to-date (March 1..10): 100 EUR -> vsPastPeriodPct = +100%
+            booking(6L, "2026-03-04", -100_00L, categoryId = 2L),
+        )
+        val splits = mapOf(
+            2L to listOf(
+                uniffi.girocrab_core.TransactionSplit(
+                    id = 1L, uuid = "sp-1", transactionId = 2L, categoryId = 2L, amountCents = -50_00L, note = "Groceries part",
+                ),
+                uniffi.girocrab_core.TransactionSplit(
+                    id = 2L, uuid = "sp-2", transactionId = 2L, categoryId = 4L, amountCents = -30_00L, note = "Other part",
+                ),
+            ),
+        )
+        val planned = listOf(
+            // Upcoming in remaining days (Apr 15) -> 120 EUR
+            uniffi.girocrab_core.PlannedPayment(
+                id = "p1", kind = uniffi.girocrab_core.PlannedKind.STANDING_ORDER,
+                accountId = 1L, accountName = "Giro", date = "2026-04-15",
+                counterparty = "Meal Box", counterpartyIban = "", amountCents = -120_00L,
+                purpose = "", rhythmUnit = "M", rhythmInterval = 1u,
+            ),
+            // Past/today planned payment -> ignored
+            uniffi.girocrab_core.PlannedPayment(
+                id = "p2", kind = uniffi.girocrab_core.PlannedKind.STANDING_ORDER,
+                accountId = 1L, accountName = "Giro", date = "2026-04-10",
+                counterparty = "Today", counterpartyIban = "", amountCents = -50_00L,
+                purpose = "", rhythmUnit = "M", rhythmInterval = 1u,
+            ),
+        )
+
+        val snap = BudgetAnalytics.computeBudgetAnalysis(
+            budget = budget,
+            bookings = bookings,
+            splitsByBookingId = splits,
+            categories = categories,
+            plannedPayments = planned,
+            today = today,
+            monthStartDay = 1,
+            periodOffset = 0,
+        )
+
+        assertEquals("2026-04-01", snap.periodStartIso)
+        assertEquals("2026-04-30", snap.periodEndIso)
+        assertEquals(10, snap.daysElapsed)
+        assertEquals(30, snap.totalDays)
+        assertEquals(200_00L, snap.spentCents)
+        assertEquals(400_00L, snap.remainingCents)
+        // avgDaily = 20000 / 10 = 2000 (20 EUR/day)
+        assertEquals(20_00L, snap.avgDailyCents)
+        assertEquals(120_00L, snap.plannedCents)
+        // otherEstimate = max(0, 20 EUR * 20 remaining days - 120 EUR) = 280 EUR
+        assertEquals(280_00L, snap.otherEstimateCents)
+        // forecastedTotal = 200 + 120 + 280 = 600 EUR
+        assertEquals(600_00L, snap.forecastedTotalCents)
+        assertEquals(BudgetTrackStatus.ON_TRACK, snap.trackStatus)
+        assertEquals(100, snap.vsPastPeriodPct)
+        assertEquals(0, snap.vsBudgetPct)
+        assertEquals(2, snap.matchingBookings.size)
+        assertEquals(1, snap.categorySlices.size)
+        assertEquals(2, snap.labelSlices.size) // "Essential" + "No label"
+    }
+
+    @Test
+    fun budgetAnalytics_classifyTrackStatus_coversOnTrackTrendingOverAndOverBudget() {
+        assertEquals(
+            BudgetTrackStatus.ON_TRACK,
+            BudgetAnalytics.classifyTrackStatus(spentCents = 250_00L, forecastedTotalCents = 500_00L, budgetCents = 600_00L),
+        )
+        assertEquals(
+            BudgetTrackStatus.TRENDING_OVER,
+            BudgetAnalytics.classifyTrackStatus(spentCents = 400_00L, forecastedTotalCents = 750_00L, budgetCents = 600_00L),
+        )
+        assertEquals(
+            BudgetTrackStatus.OVER_BUDGET,
+            BudgetAnalytics.classifyTrackStatus(spentCents = 650_00L, forecastedTotalCents = 800_00L, budgetCents = 600_00L),
+        )
+    }
+
+    @Test
+    fun budgetAnalytics_trendBarsAndCumulativePoints_buildFivePeriodsAndForecastTail() {
+        fun booking(id: Long, dateIso: String, amountCents: Long) = uniffi.girocrab_core.Booking(
+            id = id, accountId = 1L, accountName = "Giro", bookingDate = dateIso, valueDate = dateIso,
+            amountCents = amountCents, currency = "EUR", counterparty = "Merchant", counterpartyIban = "",
+            purpose = "", bookingText = "", categoryId = null, categoryName = "General", categoryPath = "General",
+            categoryColorHex = "#00B87C", categorySymbol = "", categorySource = uniffi.girocrab_core.CategorySource.MANUAL,
+            ruleId = null, checked = false,
+            merchant = uniffi.girocrab_core.MerchantInfo(
+                key = "", name = "", domain = "", monogram = "", colorHex = "", sfSymbol = "",
+                kind = uniffi.girocrab_core.MerchantKind.SUPERMARKET, known = false, isin = "",
+                wkn = "", assetClass = "", svgPath = "", iconSlug = "",
+                domainCandidates = emptyList(), domainSource = "", isPerson = false,
+            ),
+            merchantName = "Merchant", merchantDomain = null, merchantSvgPath = null, merchantHexColor = "",
+            paymentMethod = "", flow = uniffi.girocrab_core.FlowKind.CONSUMPTION, cleanPurpose = "",
+            accountKind = uniffi.girocrab_core.AccountKind.CHECKING, documentCount = 0u, note = "",
+            purposeCode = "", gvc = "", salaryFlag = null, isSalary = false, recurrenceKey = "",
+            isPending = false, itemRefs = "", tags = emptyList(), splitCount = 0u,
+        )
+
+        val today = LocalDate.of(2026, 5, 10) // May 1..31 (31 days), 10 elapsed, 21 remaining
+        val budget = WalletBudgetStatus(
+            id = "b-all",
+            name = "Monthly Living",
+            period = BudgetPeriod.MONTHLY,
+            amountCents = 500_00L,
+            currency = "EUR",
+        )
+        val bookings = listOf(
+            booking(1L, "2026-01-15", -400_00L), // Jan: ON_TRACK
+            booking(2L, "2026-02-15", -550_00L), // Feb: OVER_BUDGET
+            booking(3L, "2026-03-15", -300_00L), // Mar: ON_TRACK
+            booking(4L, "2026-04-15", -600_00L), // Apr: OVER_BUDGET
+            booking(5L, "2026-05-03", -100_00L), // May: 200 EUR in 10 days -> avg 20/day -> forecast 620 EUR -> TRENDING_OVER
+            booking(6L, "2026-05-08", -100_00L),
+        )
+
+        val snap = BudgetAnalytics.computeBudgetAnalysis(
+            budget = budget,
+            bookings = bookings,
+            today = today,
+            monthStartDay = 1,
+            periodOffset = 0,
+        )
+
+        // 5 trend bars: Jan, Feb, Mar, Apr, May
+        assertEquals(5, snap.trendBars.size)
+        assertEquals(listOf("Jan", "Feb", "Mar", "Apr", "May"), snap.trendBars.map { it.label })
+        assertEquals(BudgetTrackStatus.ON_TRACK, snap.trendBars[0].status)
+        assertEquals(BudgetTrackStatus.OVER_BUDGET, snap.trendBars[1].status)
+        assertEquals(BudgetTrackStatus.ON_TRACK, snap.trendBars[2].status)
+        assertEquals(BudgetTrackStatus.OVER_BUDGET, snap.trendBars[3].status)
+        assertEquals(BudgetTrackStatus.TRENDING_OVER, snap.trendBars[4].status)
+
+        // Cumulative points: 31 days total (10 actual + 21 forecast tail)
+        assertEquals(31, snap.cumulativePoints.size)
+        assertEquals(10, snap.cumulativePoints.count { !it.isForecast })
+        assertEquals(21, snap.cumulativePoints.count { it.isForecast })
+        assertEquals("2026-05-01", snap.cumulativePoints.first().dateIso)
+        assertEquals(0L, snap.cumulativePoints.first().spentCents)
+        assertEquals(200_00L, snap.cumulativePoints[9].spentCents) // May 10 actual
+        assertEquals("2026-05-31", snap.cumulativePoints.last().dateIso)
+        assertEquals(snap.forecastedTotalCents, snap.cumulativePoints.last().spentCents)
+    }
+
+    @Test
+    fun budgetAnalytics_excludesUncheckedSubcategoryWhenParentIsSelected() {
+        fun cat(id: Long, name: String, parentId: Long? = null) = uniffi.girocrab_core.Category(
+            id = id, parentId = parentId, name = name, editName = name, sfSymbol = "", colorHex = "#00B87C",
+            sortOrder = 0, depth = if (parentId == null) 0u else 1u, path = name, ownTotalCents = 0L, totalCents = 0L,
+            transactionCount = 0u, budgetCents = null,
+            role = uniffi.girocrab_core.CategoryRole.CONSUMPTION,
+            effectiveRole = uniffi.girocrab_core.CategoryRole.CONSUMPTION,
+            inheritedRole = uniffi.girocrab_core.CategoryRole.CONSUMPTION,
+        )
+
+        fun booking(id: Long, dateIso: String, amountCents: Long, categoryId: Long) = uniffi.girocrab_core.Booking(
+            id = id, accountId = 1L, accountName = "Giro", bookingDate = dateIso, valueDate = dateIso,
+            amountCents = amountCents, currency = "EUR", counterparty = "Payee$id", counterpartyIban = "",
+            purpose = "", bookingText = "", categoryId = categoryId, categoryName = "", categoryPath = "",
+            categoryColorHex = "", categorySymbol = "", categorySource = uniffi.girocrab_core.CategorySource.MANUAL,
+            ruleId = null, checked = false,
+            merchant = uniffi.girocrab_core.MerchantInfo(
+                key = "", name = "", domain = "", monogram = "", colorHex = "", sfSymbol = "",
+                kind = uniffi.girocrab_core.MerchantKind.SUPERMARKET, known = false, isin = "",
+                wkn = "", assetClass = "", svgPath = "", iconSlug = "",
+                domainCandidates = emptyList(), domainSource = "", isPerson = false,
+            ),
+            merchantName = "Payee$id", merchantDomain = null, merchantSvgPath = null, merchantHexColor = "",
+            paymentMethod = "", flow = uniffi.girocrab_core.FlowKind.CONSUMPTION, cleanPurpose = "",
+            accountKind = uniffi.girocrab_core.AccountKind.CHECKING, documentCount = 0u, note = "",
+            purposeCode = "", gvc = "", salaryFlag = null, isSalary = false, recurrenceKey = "",
+            isPending = false, itemRefs = "", tags = emptyList(), splitCount = 0u,
+        )
+
+        // Parent Housing (1) + child Utilities (2) selected; child Rent (3, parentId=1) unchecked!
+        val categories = listOf(
+            cat(1L, "Housing", parentId = null),
+            cat(2L, "Utilities", parentId = 1L),
+            cat(3L, "Rent", parentId = 1L),
+        )
+        val budget = WalletBudgetStatus(
+            id = "b-housing-no-rent",
+            name = "Housing excl. Rent",
+            period = BudgetPeriod.MONTHLY,
+            amountCents = 300_00L,
+            currency = "EUR",
+            categoryIds = setOf(1L, 2L),
+        )
+        val bookings = listOf(
+            booking(10L, "2026-04-02", -120_00L, categoryId = 2L), // Utilities -> included
+            booking(11L, "2026-04-03", -950_00L, categoryId = 3L), // Rent -> MUST be excluded!
+        )
+
+        val snap = BudgetAnalytics.computeBudgetAnalysis(
+            budget = budget,
+            bookings = bookings,
+            categories = categories,
+            today = LocalDate.of(2026, 4, 10),
+            monthStartDay = 1,
+            periodOffset = 0,
+        )
+
+        assertEquals(120_00L, snap.spentCents)
+        assertEquals(listOf(10L), snap.matchingBookings.map { it.id })
+        assertEquals(1, snap.categorySlices.size)
+        assertEquals("Housing", snap.categorySlices.single().name)
+        assertEquals(120_00L, snap.categorySlices.single().amountCents)
+        val subSlices = snap.subcategorySlicesByParentId[1L].orEmpty()
+        assertEquals(1, subSlices.size)
+        assertEquals("Utilities", subSlices.single().name)
+        assertEquals(120_00L, subSlices.single().amountCents)
     }
 }

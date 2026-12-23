@@ -50,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,7 @@ import de.girocrab.wallet.ui.screens.CategoryManagerSheet
 import de.girocrab.wallet.ui.screens.CategoryPickerDialog
 import de.girocrab.wallet.ui.screens.DuplicatesSheet
 import de.girocrab.wallet.ui.screens.FilterAndDateSheet
+import de.girocrab.wallet.ui.screens.BudgetDetailScreen
 import de.girocrab.wallet.ui.screens.BudgetEditorSheet
 import de.girocrab.wallet.ui.screens.HomeScreen
 import de.girocrab.wallet.ui.screens.PlanningScreen
@@ -123,18 +125,19 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                if (state.isLocked) {
-                    BiometricLockOverlay(
-                        onUnlockRequest = {
-                            promptBiometric(
-                                onSuccess = { vm.unlockApp() },
-                            )
-                        },
-                    )
-                } else {
+                Box(modifier = Modifier.fillMaxSize()) {
                     WalletAppShell(
                         vm = vm,
                     )
+                    if (state.isLocked) {
+                        BiometricLockOverlay(
+                            onUnlockRequest = {
+                                promptBiometric(
+                                    onSuccess = { vm.unlockApp() },
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -253,6 +256,7 @@ private fun WalletAppShell(
     var portfolioAccount by remember { mutableStateOf<Account?>(null) }
     var editingBudget by remember { mutableStateOf<WalletBudgetStatus?>(null) }
     var showBudgetEditor by remember { mutableStateOf(false) }
+    var detailBudgetId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.snackbarMessage) {
         val msg = state.snackbarMessage ?: return@LaunchedEffect
@@ -398,6 +402,7 @@ private fun WalletAppShell(
                             onAddAccountClick = { showAddAccount = true },
                             onOpenRecords = { vm.selectTab(WalletTab.RECORDS) },
                             onOpenPlanning = { vm.selectTab(WalletTab.PLANNING) },
+                            onOpenBudgetDetail = { detailBudgetId = it.id },
                             onOpenStatsTab = vm::openStatsTab,
                             onBookingClick = { activeBooking = it },
                             onCategoryIconClick = { quickCategoryBooking = it },
@@ -423,6 +428,9 @@ private fun WalletAppShell(
                             onAddOrEditBudget = { existing ->
                                 editingBudget = existing
                                 showBudgetEditor = true
+                            },
+                            onOpenBudgetDetail = { budget ->
+                                detailBudgetId = budget.id
                             },
                         )
                         WalletTab.STATS -> StatsScreen(
@@ -609,6 +617,29 @@ private fun WalletAppShell(
                 quickCategoryBooking = null
             },
         )
+    }
+
+    if (!state.isLocked) {
+        detailBudgetId?.let { id ->
+            val detailBudget = state.walletBudgets.firstOrNull { it.id == id }
+            if (detailBudget != null) {
+                BudgetDetailScreen(
+                    budget = detailBudget,
+                    state = state,
+                    refreshKey = state.bookings.size to state.walletBudgets,
+                    onLoadAnalysis = vm::loadBudgetAnalysis,
+                    onEditBudget = {
+                        editingBudget = detailBudget
+                        showBudgetEditor = true
+                    },
+                    onBookingClick = { activeBooking = it },
+                    onCategoryIconClick = { quickCategoryBooking = it },
+                    onDismiss = { detailBudgetId = null },
+                )
+            } else if (!state.isLoading) {
+                detailBudgetId = null
+            }
+        }
     }
 
     if (showBudgetEditor) {

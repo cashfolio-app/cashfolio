@@ -24,6 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import uniffi.girocrab_core.AccountKind
 import uniffi.girocrab_core.Booking
 import uniffi.girocrab_core.BookingDirection
@@ -422,6 +423,81 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: Exception) {
                 _uiState.update { it.copy(snackbarMessage = "Could not delete budget: ${e.message}") }
             }
+        }
+    }
+
+    suspend fun loadBudgetAnalysis(
+        budget: WalletBudgetStatus,
+        periodOffset: Int = 0,
+    ): BudgetAnalysisSnapshot = withContext(Dispatchers.IO) {
+        vaultMutex.withLock {
+            val v = vault ?: return@withLock BudgetAnalytics.emptySnapshot(
+                budget = budget,
+                monthStartDay = _uiState.value.monthStartDay,
+                periodOffset = periodOffset,
+            )
+            val today = LocalDate.now()
+            val startDay = _uiState.value.monthStartDay
+            val (earliestStart, _) = BudgetAnalytics.periodBounds(budget.period, today, startDay, periodOffset - 4)
+            val (_, selEnd) = BudgetAnalytics.periodBounds(budget.period, today, startDay, periodOffset)
+            val queryEnd = minOf(selEnd, today)
+            val allAccounts = runCatching { v.listAccounts() }.getOrDefault(emptyList())
+            val queryAccountIds = if (budget.accountIds.isNotEmpty()) {
+                budget.accountIds.toList()
+            } else {
+                allAccounts.filter { it.includeInTotal }.map { it.id }.ifEmpty { listOf(-1L) }
+            }
+            val tx = v.listTransactions(
+                BookingFilter(
+                    accountIds = queryAccountIds,
+                    categoryId = null,
+                    includeSubcategories = true,
+                    uncategorizedOnly = false,
+                    search = null,
+                    dateFrom = earliestStart.toString(),
+                    dateTo = queryEnd.toString(),
+                    limit = 0u,
+                    offset = 0u,
+                    scope = BookingScope.ALL,
+                    merchantKey = null,
+                    direction = BookingDirection.EXPENSE,
+                    checked = null,
+                    wholeDays = false,
+                    withBalances = false,
+                    respectInTotal = false,
+                    excludeArchivedAccounts = false,
+                ),
+            ).transactions
+            val splitsByBookingId = buildMap<Long, List<TransactionSplit>> {
+                for (b in tx) {
+                    if (b.splitCount > 0u) {
+                        val s = runCatching { v.listTransactionSplits(b.id) }.getOrDefault(emptyList())
+                        if (s.isNotEmpty()) put(b.id, s)
+                    }
+                }
+            }
+            val categories = runCatching {
+                v.listCategories(earliestStart.toString(), queryEnd.toString())
+            }.getOrDefault(_uiState.value.categories)
+            val splitTransferUuids = _uiState.value.splitTransferLinks.map { it.splitUuid }.toSet()
+            val planned = if (periodOffset == 0 && today.isBefore(selEnd)) {
+                runCatching {
+                    v.listPlannedPayments(today.plusDays(1).toString(), selEnd.toString(), queryAccountIds)
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            BudgetAnalytics.computeBudgetAnalysis(
+                budget = budget,
+                bookings = tx,
+                splitsByBookingId = splitsByBookingId,
+                categories = categories,
+                plannedPayments = planned,
+                splitTransferUuids = splitTransferUuids,
+                today = today,
+                monthStartDay = startDay,
+                periodOffset = periodOffset,
+            )
         }
     }
 
@@ -4098,11 +4174,11 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 for (sp in parts) {
                                     if (sp.amountCents >= 0L || sp.uuid in splitTransferLinksByUuid || sp.note.startsWith("⇄")) continue
                                     if (sp.categoryId != null && sp.categoryId in neutralCatIds) continue
-                                    if (catSet.isEmpty() || matchesCategoryFilters(sp.categoryId, catSet, emptySet(), catById)) {
+                                    if (catSet.isEmpty() || (sp.categoryId != null && sp.categoryId in catSet)) {
                                         spent += abs(sp.amountCents)
                                     }
                                 }
-                            } else if (catSet.isEmpty() || matchesCategoryFilters(tx.categoryId, catSet, emptySet(), catById)) {
+                            } else if (catSet.isEmpty() || (tx.categoryId != null && tx.categoryId in catSet)) {
                                 spent += abs(tx.amountCents)
                             }
                         }

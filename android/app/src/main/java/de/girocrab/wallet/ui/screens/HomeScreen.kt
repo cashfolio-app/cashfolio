@@ -91,6 +91,7 @@ fun HomeScreen(
     onAddAccountClick: () -> Unit,
     onOpenRecords: () -> Unit,
     onOpenPlanning: () -> Unit,
+    onOpenBudgetDetail: (de.girocrab.wallet.model.WalletBudgetStatus) -> Unit,
     onOpenStatsTab: (StatsTab) -> Unit,
     onBookingClick: (Booking) -> Unit,
     onCategoryIconClick: (Booking) -> Unit,
@@ -198,6 +199,7 @@ fun HomeScreen(
                 BudgetsPreviewCard(
                     state = state,
                     onClick = onOpenPlanning,
+                    onBudgetClick = onOpenBudgetDetail,
                 )
             }
         }
@@ -889,6 +891,7 @@ private fun SpendingStructureCard(
 private fun BudgetsPreviewCard(
     state: WalletUiState,
     onClick: () -> Unit,
+    onBudgetClick: (de.girocrab.wallet.model.WalletBudgetStatus) -> Unit,
 ) {
     WalletDashboardCard(
         title = "Budgets",
@@ -903,7 +906,14 @@ private fun BudgetsPreviewCard(
                     b.percent >= 80.0 -> WalletAmber
                     else -> WalletEmerald
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onBudgetClick(b) }
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

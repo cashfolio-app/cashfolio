@@ -15,7 +15,7 @@ data class WalletCategorySeed(
 )
 
 /**
- * Default category & subcategory hierarchy, matches CSV imports.
+ * Default personal finance category & subcategory hierarchy (compatible with Wallet CSV/API imports).
  */
 object WalletCategoryCatalog {
 

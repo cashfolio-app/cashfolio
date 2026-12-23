@@ -108,7 +108,7 @@ private val SteppableRanges = listOf(
 private val shortPickerFmt = DateTimeFormatter.ofPattern("d MMM yy", Locale.ENGLISH)
 
 /**
- * Swipeable bottom period bar:
+ * 3-tab swipeable bottom period bar:
  * - Left page (0): `7D | 30D | 12W | 6M | 1Y`
  * - Middle page (1, default): `‹  [Today / This Week / This Month / This Year ▾]  ›`
  * - Right page (2): Custom `From — To` date range pickers

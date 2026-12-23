@@ -7,7 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// Palette: fresh emerald primary, crisp card surfaces
+// CashFolio palette: fresh emerald primary, crisp card surfaces
 val WalletEmerald = Color(0xFF00B87C)
 val WalletEmeraldDark = Color(0xFF009665)
 val WalletEmeraldContainer = Color(0xFFD6F5E9)

@@ -819,22 +819,7 @@ private fun SpendingTabContent(
                 Spacer(Modifier.height(10.dp))
                 Text("No spending recorded in this period.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                if (groupMode == 0 && drilledParentId == null && selectedSliceId != null) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
-                        OutlinedButton(
-                            onClick = {
-                                drilledParentId = selectedSliceId
-                                selectedSliceId = null
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        ) {
-                            Text("Go deeper", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                }
+                Spacer(Modifier.height(10.dp))
 
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     SpendingDonutChart(
@@ -858,6 +843,21 @@ private fun SpendingTabContent(
                             }
                         },
                     )
+                    if (groupMode == 0 && drilledParentId == null && selectedSliceId != null) {
+                        OutlinedButton(
+                            onClick = {
+                                drilledParentId = selectedSliceId
+                                selectedSliceId = null
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .height(32.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) {
+                            Text("Go deeper", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))

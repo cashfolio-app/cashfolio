@@ -59,6 +59,7 @@ import uniffi.girocrab_core.CategoryBudgetStatus
 fun PlanningScreen(
     state: WalletUiState,
     onAddOrEditBudget: (WalletBudgetStatus?) -> Unit,
+    onOpenBudgetDetail: (WalletBudgetStatus) -> Unit,
 ) {
     var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0 = Budgets, 1 = Planned & Recurring
 
@@ -86,6 +87,7 @@ fun PlanningScreen(
             BudgetsTabContent(
                 state = state,
                 onAddOrEditBudget = onAddOrEditBudget,
+                onOpenBudgetDetail = onOpenBudgetDetail,
             )
         } else {
             PlannedTabContent(state = state)
@@ -97,6 +99,7 @@ fun PlanningScreen(
 private fun BudgetsTabContent(
     state: WalletUiState,
     onAddOrEditBudget: (WalletBudgetStatus?) -> Unit,
+    onOpenBudgetDetail: (WalletBudgetStatus) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -106,25 +109,28 @@ private fun BudgetsTabContent(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Budgets",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Month starts on day ${state.monthStartDay} · Tap any budget to edit",
+                        text = "Month starts on day ${state.monthStartDay} · Tap any budget for analysis",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = { onAddOrEditBudget(null) }) {
+                Button(
+                    onClick = { onAddOrEditBudget(null) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Set budget")
+                    Text("Set Budget", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -175,7 +181,7 @@ private fun BudgetsTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onAddOrEditBudget(budget) },
+                        .clickable { onOpenBudgetDetail(budget) },
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
