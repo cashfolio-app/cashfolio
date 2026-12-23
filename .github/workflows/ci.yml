@@ -44,11 +44,10 @@ jobs:
       - name: Install Android NDK & cargo-ndk
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           cargo install cargo-ndk --locked
 
       - name: Build Rust core (arm64-v8a) & UniFFI bindings
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
         run: ./scripts/build-rust-android.sh --abi arm64-v8a
 
       - uses: gradle/actions/setup-gradle@v4
