@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import de.girocrab.wallet.ui.components.formatShortDate
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -200,8 +204,7 @@ fun QuickAddRecordSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bannerColor)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -446,9 +449,10 @@ fun QuickAddRecordSheet(
                     val chosenCat = categories.firstOrNull { it.id == selectedCategoryId }
                     val catColor = parseHexColor(chosenCat?.colorHex, WalletEmerald)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(androidx.compose.foundation.layout.IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AccountSelectorCard(
                             label = "Account",
@@ -456,18 +460,22 @@ fun QuickAddRecordSheet(
                             accountIndex = accounts.indexOfFirst { it.id == fromAccountId }.coerceAtLeast(0),
                             privacyMode = privacyMode,
                             onClick = { pickerTarget = AccountPickerTarget.FROM },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                         )
                         Surface(
                             onClick = { showCategoryPicker = true },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .padding(horizontal = 10.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -500,6 +508,12 @@ fun QuickAddRecordSheet(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Choose category",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }
@@ -525,7 +539,14 @@ fun QuickAddRecordSheet(
                             FilterChip(
                                 selected = false,
                                 onClick = { counterparty = suggestion },
-                                label = { Text(suggestion, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = suggestion,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 160.dp),
+                                    )
+                                },
                             )
                         }
                     }
@@ -564,63 +585,68 @@ fun QuickAddRecordSheet(
                         shape = RoundedCornerShape(10.dp),
                     ) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(date, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        Text(formatShortDate(date), maxLines = 1)
                     }
                 }
 
                 // Labels / Tags
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { showNewTagInput = !showNewTagInput }) {
-                        Text(if (showNewTagInput) "Cancel" else "+ New label")
-                    }
-                }
-                if (showNewTagInput) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
-                            value = newTagName,
-                            onValueChange = { newTagName = it },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("Label name") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        Button(
-                            onClick = {
-                                val nm = newTagName.trim()
-                                if (nm.isNotBlank()) {
-                                    onCreateTag(nm) { id -> selectedTagIds = selectedTagIds + id }
-                                    newTagName = ""
-                                    showNewTagInput = false
-                                }
-                            },
-                            enabled = newTagName.isNotBlank(),
-                        ) { Text("Add") }
+                        Text("Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(
+                            onClick = { showNewTagInput = !showNewTagInput },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        ) {
+                            Text(if (showNewTagInput) "Cancel" else "+ New label")
+                        }
                     }
-                }
-                if (tags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        tags.forEach { tag ->
-                            val chosen = tag.id in selectedTagIds
-                            FilterChip(
-                                selected = chosen,
-                                onClick = {
-                                    selectedTagIds = if (chosen) selectedTagIds - tag.id else selectedTagIds + tag.id
-                                },
-                                label = { Text(tag.name) },
+                    if (showNewTagInput) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newTagName,
+                                onValueChange = { newTagName = it },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Label name") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
                             )
+                            Button(
+                                onClick = {
+                                    val nm = newTagName.trim()
+                                    if (nm.isNotBlank()) {
+                                        onCreateTag(nm) { id -> selectedTagIds = selectedTagIds + id }
+                                        newTagName = ""
+                                        showNewTagInput = false
+                                    }
+                                },
+                                enabled = newTagName.isNotBlank(),
+                            ) { Text("Add") }
+                        }
+                    }
+                    if (tags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                        ) {
+                            tags.forEach { tag ->
+                                val chosen = tag.id in selectedTagIds
+                                FilterChip(
+                                    selected = chosen,
+                                    onClick = {
+                                        selectedTagIds = if (chosen) selectedTagIds - tag.id else selectedTagIds + tag.id
+                                    },
+                                    label = { Text(tag.name) },
+                                )
+                            }
                         }
                     }
                 }
