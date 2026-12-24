@@ -18,7 +18,7 @@
 #                                              # current core sources; exit 1 if stale
 #       --check --need-ios                     # also require an iOS device slice
 #       --check --strict-env                   # also require profile=release and the same
-#                                              # GIROCRAB_FINTS_PRODUCT_ID as at build time
+#                                              # FINTS_PRODUCT_ID as at build time
 #
 # Every build writes generated/.stamp with a fingerprint of everything that
 # goes into the library and the bindings (core/girocrab-core sources,
@@ -107,8 +107,8 @@ combine_fingerprint() { printf '%s\n%s\n' "$1" "$2" | shasum -a 256 | cut -d' ' 
 # Hash (never the value) of the FinTS product ID compiled in by build.rs, so a
 # library built without it is not mistaken for a release build.
 env_fingerprint() {
-  if [[ -n "${GIROCRAB_FINTS_PRODUCT_ID:-}" ]]; then
-    printf '%s' "$GIROCRAB_FINTS_PRODUCT_ID" | shasum -a 256 | cut -d' ' -f1
+  if [[ -n "${FINTS_PRODUCT_ID:-}" ]]; then
+    printf '%s' "$FINTS_PRODUCT_ID" | shasum -a 256 | cut -d' ' -f1
   else
     echo none
   fi
@@ -148,7 +148,7 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
       exit 1
     fi
     if [[ "$(stamp_value env)" != "$(env_fingerprint)" ]]; then
-      echo "note: xcframework was built with a different GIROCRAB_FINTS_PRODUCT_ID" >&2
+      echo "note: xcframework was built with a different FINTS_PRODUCT_ID" >&2
       exit 1
     fi
   fi
@@ -244,7 +244,7 @@ if [[ $INCLUDE_SIM -eq 1 ]]; then
 elif [[ $INCLUDE_IOS -eq 1 ]]; then
   echo "$IOS_FP" > "$IOS_DEVICE_STAMP"
 elif [[ -f "$IOS_LIB" && -f "$SIM_LIB" && "$(cat "$IOS_STAMP" 2>/dev/null)" == "$IOS_FP" ]]; then
-  # Keep iOS slices from an earlier full build only when sources AND GIROCRAB_FINTS_PRODUCT_ID match.
+  # Keep iOS slices from an earlier full build only when sources AND FINTS_PRODUCT_ID match.
   INCLUDE_IOS=1; INCLUDE_SIM=1
   echo "    (keeping up-to-date iOS slices from the last full build)"
 elif [[ -f "$IOS_LIB" && "$(cat "$IOS_DEVICE_STAMP" 2>/dev/null)" == "$IOS_FP" ]]; then

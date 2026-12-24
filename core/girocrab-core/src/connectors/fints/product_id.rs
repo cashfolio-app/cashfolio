@@ -73,14 +73,14 @@ fn pick(mode: &str, own: &str, builtin: Option<String>) -> Option<(Source, Strin
     (!own.is_empty()).then(|| (Source::Own, own.to_string()))
 }
 
-/// Developer override: `GIROCRAB_FINTS_PRODUCT_ID_OVERRIDE` at run time acts as
+/// Developer override: `FINTS_PRODUCT_ID_OVERRIDE` at run time acts as
 /// the user's own ID and forces mode `own`. Debug builds only, so a release
 /// can never be redirected by the environment.
 fn dev_override() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    std::env::var("GIROCRAB_FINTS_PRODUCT_ID_OVERRIDE")
+    std::env::var("FINTS_PRODUCT_ID_OVERRIDE")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())

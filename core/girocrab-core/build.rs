@@ -1,6 +1,6 @@
 //! Embeds GiroCrab's own FinTS product registration at build time.
 //!
-//! The value comes from the environment variable `GIROCRAB_FINTS_PRODUCT_ID`
+//! The value comes from the environment variable `FINTS_PRODUCT_ID`
 //! (set by `scripts/notarize.sh` for Beta/Stable builds) and never from a file
 //! in the repository. Without it the build still works: the generated table is
 //! empty and the app asks for the user's own registration, as before.
@@ -13,13 +13,13 @@ use std::{env, fs, path::PathBuf};
 const MASK: &[u8] = b"girocrab-fints-product-id-mask";
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=GIROCRAB_FINTS_PRODUCT_ID");
+    println!("cargo:rerun-if-env-changed=FINTS_PRODUCT_ID");
     println!("cargo:rerun-if-changed=build.rs");
-    let raw = env::var("GIROCRAB_FINTS_PRODUCT_ID").unwrap_or_default();
+    let raw = env::var("FINTS_PRODUCT_ID").unwrap_or_default();
     let raw = raw.trim();
     assert!(
         raw.is_empty() || raw.chars().count() == 25,
-        "GIROCRAB_FINTS_PRODUCT_ID must be exactly 25 characters"
+        "FINTS_PRODUCT_ID must be exactly 25 characters"
     );
     let masked: Vec<String> = raw
         .bytes()
