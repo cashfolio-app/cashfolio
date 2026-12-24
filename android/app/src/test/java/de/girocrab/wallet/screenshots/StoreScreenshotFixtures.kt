@@ -61,7 +61,7 @@ object StoreScreenshotFixtures {
 
     fun buildBaseState(
         selectedTab: WalletTab = WalletTab.HOME,
-        selectedStatsTab: StatsTab = StatsTab.BALANCE,
+        selectedStatsTab: StatsTab = StatsTab.SPENDING,
         selectedAccountIds: Set<Long> = emptySet(),
     ): WalletUiState {
         val accounts = listOf(
@@ -525,7 +525,7 @@ object StoreScreenshotFixtures {
         balanceDerived = false,
         note = "",
         bankLabel = bankName,
-        lastFetchUnix = 1_776_500_000L,
+        lastFetchUnix = System.currentTimeMillis() / 1000L,
     )
 
     private fun makeCategory(

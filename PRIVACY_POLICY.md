@@ -41,6 +41,7 @@ CashFolio operates offline by default. Network requests are made **only when you
    - When you refresh ETF/stock prices or look up a security by ISIN/ticker, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol or ISIN**.
    - No personal identifiers, account numbers, share quantities, purchase prices, or portfolio totals are ever transmitted.
 3. **One-Time Migration from Wallet by BudgetBakers (Optional)**
+   - CashFolio is an independent app and not affiliated with BudgetBakers.
    - If you choose the API import option, you paste a BudgetBakers API token to download your accounts and transactions directly from BudgetBakers to your device.
    - The API token is used **solely in memory for that one-time import and is never saved** to disk, preferences, logs, or the vault.
    - Alternatively, you can migrate completely offline using a CSV export file.

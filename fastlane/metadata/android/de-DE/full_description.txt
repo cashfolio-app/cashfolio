@@ -16,7 +16,7 @@ DIREKTER BANKABRUF (5.000+ BANKEN)
 BUDGETS & AUSWERTUNGEN
 • Flexible Budgets (monatlich, wöchentlich, jährlich oder einmalig) nach Konten, Kategorien und Labels
 • Detaillierte Budget-Analyse: Fortschritt, Kategorien-/Label-Aufschlüsselung, Prognose und Trendverlauf
-• Umfangreiche Statistiken: Kontostandsverlauf, Cashflow, Ausgabenverteilung, Ausblick und Berichte
+• Drei klare Ansichten: was du ausgibst, was reinkommt und rausgeht, was du besitzt und schuldest
 • Lokale Auto-Kategorisierung direkt auf dem Gerät, die aus deinen Buchungen lernt
 
 ETF- & AKTIEN-PORTFOLIO
@@ -28,3 +28,5 @@ DURCHDACHTE ALLTAGSFUNKTIONEN
 • Split-Buchungen, Umbuchungen (auch mit geschlossenen Konten), eigene Kategorien, Labels und Daueraufträge
 • Einfacher Umstieg von Wallet by BudgetBakers (einmaliger API-Import oder CSV-Import)
 • Aufgeräumtes Material-3-Design ohne Ballast
+
+CashFolio ist eine unabhängige App und steht in keiner Verbindung zu BudgetBakers.

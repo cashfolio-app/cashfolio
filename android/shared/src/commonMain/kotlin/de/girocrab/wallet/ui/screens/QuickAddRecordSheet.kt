@@ -1,8 +1,8 @@
 package de.girocrab.wallet.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,13 +37,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -58,7 +55,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -90,6 +86,7 @@ import de.girocrab.wallet.platform.minusDays
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
+import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountKindLabel
 import de.girocrab.wallet.ui.components.accountTileColor
@@ -115,6 +112,7 @@ fun QuickAddRecordSheet(
     categories: List<Category>,
     tags: List<Tag>,
     recentPayees: List<String>,
+    categoryByPayee: Map<String, Long> = emptyMap(),
     defaultAccountId: Long?,
     currency: String,
     privacyMode: Boolean,
@@ -144,8 +142,10 @@ fun QuickAddRecordSheet(
     var toAccountId by remember(allAccounts, fromAccountId) {
         mutableStateOf(allAccounts.firstOrNull { it.id != fromAccountId }?.id)
     }
-    var selectedCategoryId by remember { mutableStateOf<Long?>(categories.firstOrNull()?.id) }
+    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+    var categoryChosen by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var showAllLabels by remember { mutableStateOf(false) }
     var counterparty by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -155,6 +155,11 @@ fun QuickAddRecordSheet(
     var date by remember { mutableStateOf(today().toString()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // A known payee brings its usual category until the user picks one
+    LaunchedEffect(counterparty) {
+        if (!categoryChosen) selectedCategoryId = categoryByPayee[counterparty.trim().lowercase()]
+    }
+
     val transferAccounts = if (allAccounts.isNotEmpty()) allAccounts else accounts
     val fromAccount = (if (type == RecordType.TRANSFER) transferAccounts else accounts).firstOrNull { it.id == fromAccountId }
         ?: accounts.firstOrNull()
@@ -163,8 +168,8 @@ fun QuickAddRecordSheet(
     val transferHasSyncedSide = (fromAccount != null && fromAccount.id !in manualAccountIds) ||
         (toAccount != null && toAccount.id !in manualAccountIds)
 
-    val bannerColor = when (type) {
-        RecordType.EXPENSE -> WalletExpenseRed
+    val amountColor = when (type) {
+        RecordType.EXPENSE -> MaterialTheme.colorScheme.onSurface
         RecordType.INCOME -> WalletIncomeGreen
         RecordType.TRANSFER -> WalletTransferBlue
     }
@@ -203,88 +208,27 @@ fun QuickAddRecordSheet(
                 .fillMaxWidth()
                 .imePadding(),
         ) {
-            // Pinned colored header: Close / Save bar + 3-way pill + hero amount input
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(bannerColor)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
-                    Text(
-                        text = "New Record",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    IconButton(onClick = { doSave() }, enabled = canSave, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = "Save",
-                            tint = if (canSave) Color.White else Color.White.copy(alpha = 0.4f),
-                        )
-                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("New record", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
-
-                Spacer(Modifier.height(8.dp))
-
+                Spacer(Modifier.height(6.dp))
+                WalletSegmentedToggle(
+                    options = RecordType.entries.map { it.label },
+                    selectedIndex = type.ordinal,
+                    onSelect = { type = RecordType.entries[it] },
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.Black.copy(alpha = 0.16f))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    RecordType.entries.forEach { t ->
-                        val selected = type == t
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) Color.White else Color.Transparent)
-                                .clickable { type = t }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = t.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) bannerColor else Color.White,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = when (type) {
-                            RecordType.EXPENSE -> "-"
-                            RecordType.INCOME -> "+"
-                            RecordType.TRANSFER -> "⇄"
-                        },
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White.copy(alpha = 0.9f),
-                    )
                     BasicTextField(
                         value = amountText,
                         onValueChange = { raw ->
@@ -295,24 +239,24 @@ fun QuickAddRecordSheet(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        cursorBrush = SolidColor(Color.White),
+                        cursorBrush = SolidColor(WalletEmerald),
                         textStyle = TextStyle(
-                            color = Color.White,
-                            fontSize = 32.sp,
+                            color = amountColor,
+                            fontSize = 38.sp,
                             fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.End,
+                            textAlign = TextAlign.Center,
                         ),
                         decorationBox = { inner ->
                             Box(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.CenterEnd,
+                                contentAlignment = Alignment.Center,
                             ) {
                                 if (amountText.isEmpty()) {
                                     Text(
                                         text = "0.00",
-                                        fontSize = 32.sp,
+                                        fontSize = 38.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White.copy(alpha = 0.5f),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                     )
                                 }
                                 inner()
@@ -323,7 +267,7 @@ fun QuickAddRecordSheet(
                         text = fromAccount?.currency ?: currency,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -505,7 +449,7 @@ fun QuickAddRecordSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = chosenCat?.name ?: "Select",
+                                        text = chosenCat?.name ?: "Choose",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -528,7 +472,7 @@ fun QuickAddRecordSheet(
                     value = counterparty,
                     onValueChange = { counterparty = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (type == RecordType.TRANSFER) "Label" else "Payee / Store") },
+                    label = { Text(if (type == RecordType.TRANSFER) "Label" else "Payee") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -560,7 +504,7 @@ fun QuickAddRecordSheet(
                     value = note,
                     onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Note / Description") },
+                    label = { Text("Note") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -590,7 +534,7 @@ fun QuickAddRecordSheet(
                     ) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(formatShortDate(date), maxLines = 1)
+                        Text(if (date == todayStr || date == yesterdayStr) "Other day" else formatShortDate(date), maxLines = 1)
                     }
                 }
 
@@ -601,12 +545,13 @@ fun QuickAddRecordSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(
-                            onClick = { showNewTagInput = !showNewTagInput },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        ) {
-                            Text(if (showNewTagInput) "Cancel" else "+ New label")
+                        TextButton(onClick = { showAllLabels = !showAllLabels; showNewTagInput = false }) {
+                            Text(if (showAllLabels) "Done" else if (selectedTagIds.isEmpty()) "Add label" else "Change labels")
+                        }
+                        if (showAllLabels) {
+                            TextButton(onClick = { showNewTagInput = !showNewTagInput }) {
+                                Text(if (showNewTagInput) "Cancel" else "New label")
+                            }
                         }
                     }
                     if (showNewTagInput) {
@@ -641,7 +586,7 @@ fun QuickAddRecordSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            tags.forEach { tag ->
+                            tags.filter { showAllLabels || it.id in selectedTagIds }.forEach { tag ->
                                 val chosen = tag.id in selectedTagIds
                                 FilterChip(
                                     selected = chosen,
@@ -673,11 +618,8 @@ fun QuickAddRecordSheet(
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = bannerColor),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Save ${type.label}", fontWeight = FontWeight.Bold)
+                    Text("Save", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -716,6 +658,7 @@ fun QuickAddRecordSheet(
             onDismiss = { showCategoryPicker = false },
             onSelect = { catId ->
                 selectedCategoryId = catId
+                categoryChosen = true
                 showCategoryPicker = false
             },
         )

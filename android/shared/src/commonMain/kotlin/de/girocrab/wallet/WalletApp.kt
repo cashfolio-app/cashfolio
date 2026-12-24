@@ -17,7 +17,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -35,10 +35,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import de.girocrab.wallet.ui.components.IosTabBar
-import de.girocrab.wallet.ui.components.LocalIosStyle
-import de.girocrab.wallet.ui.components.TabItem
-import de.girocrab.wallet.ui.components.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,6 +60,10 @@ import de.girocrab.wallet.model.WalletViewModel
 import de.girocrab.wallet.platform.AppPlatform
 import de.girocrab.wallet.platform.LocalWalletCore
 import de.girocrab.wallet.platform.SystemBackHandler
+import de.girocrab.wallet.ui.components.IosTabBar
+import de.girocrab.wallet.ui.components.LocalIosStyle
+import de.girocrab.wallet.ui.components.TabItem
+import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.screens.AccountEditSheet
 import de.girocrab.wallet.ui.screens.AddAccountSheet
 import de.girocrab.wallet.ui.screens.AllAccountsSheet
@@ -279,9 +279,9 @@ private fun WalletAppShell(
                     }
                     IconButton(onClick = { showPrivacySettings = true }) {
                         Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "Privacy & Vault Settings",
-                            tint = WalletEmerald,
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },
@@ -433,6 +433,10 @@ private fun WalletAppShell(
             categories = state.categories,
             tags = state.tags,
             recentPayees = recentPayees,
+            categoryByPayee = remember(state.bookings) {
+                state.bookings.sortedBy { it.bookingDate }
+                    .mapNotNull { b -> b.categoryId?.let { b.counterparty.trim().lowercase() to it } }.toMap()
+            },
             defaultAccountId = state.selectedAccountIds.firstOrNull { it in state.manualAccountIds },
             currency = state.primaryCurrency,
             privacyMode = state.privacyMode,

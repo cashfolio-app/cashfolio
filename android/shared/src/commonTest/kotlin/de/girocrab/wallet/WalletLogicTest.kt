@@ -12,7 +12,7 @@ import de.girocrab.wallet.model.BudgetBakersApiImporter
 import de.girocrab.wallet.model.BudgetPeriod
 import de.girocrab.wallet.model.BudgetTrackStatus
 import de.girocrab.wallet.model.WalletBudgetStatus
-import de.girocrab.wallet.model.WalletCategoryCatalog
+import de.girocrab.wallet.model.CsvImport
 import de.girocrab.wallet.model.WalletViewModel
 import de.girocrab.wallet.sync.BankDiscoveryResolver
 import de.girocrab.wallet.sync.PreferredSyncProtocol
@@ -36,7 +36,7 @@ class WalletLogicTest {
             Cash;Others;EUR;31.11;31.11;Income;Cash;Simple note;2026-05-02T10:00:00.000Z;false;Friend;
         """.trimIndent()
 
-        val records = WalletCategoryCatalog.splitCsvRecords(csv)
+        val records = CsvImport.splitCsvRecords(csv)
         assertEquals(3, records.size)
         assertTrue(records[1].contains("Line 1\nLine 2\nLine 3"))
         assertTrue(records[2].contains("31.11"))
@@ -48,12 +48,12 @@ class WalletLogicTest {
             "N26;Software, apps, games;EUR;11.15;11.15;Expense;Transfer;\"GITLAB\nINC.\";2026-05-01T00:00:00.000Z;false;GITLAB;\n" +
             "Cash;Transfer, withdraw;EUR;50.00;50.00;Income;Transfer;Save;2026-05-02T00:00:00.000Z;true;Me;\n"
 
-        val outBytes = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csv.encodeToByteArray(), "export.csv")
+        val outBytes = CsvImport.preprocessWalletCsvIfApplicable(csv.encodeToByteArray(), "export.csv")
         val outText = outBytes.decodeToString()
-        val records = WalletCategoryCatalog.splitCsvRecords(outText)
+        val records = CsvImport.splitCsvRecords(outText)
 
         assertEquals(3, records.size)
-        assertTrue(records[1].contains("Communication, PC › Software, apps, games"), "Expected full category path, got: ${records[1]}")
+        assertTrue(records[1].contains("Free time › Apps & games"), "Expected full category path, got: ${records[1]}")
         assertTrue(records[1].contains("\"GITLAB\nINC.\""), "Expected multiline note to stay quoted, got: ${records[1]}")
         assertTrue(records[2].contains(";Transfer;"), "Expected neutral Transfer category, got: ${records[2]}")
     }
@@ -233,9 +233,9 @@ class WalletLogicTest {
 
         val categories = listOf(
             cat(1L, "Groceries"),
-            cat(2L, "Insurances"),
-            cat(3L, "Software, apps, games"),
-            cat(4L, "Wage, invoices", de.girocrab.wallet.core.CategoryRole.INCOME),
+            cat(2L, "Insurance"),
+            cat(3L, "Apps & games"),
+            cat(4L, "Salary", de.girocrab.wallet.core.CategoryRole.INCOME),
             cat(5L, "Rent"),
             cat(6L, "Transfer", de.girocrab.wallet.core.CategoryRole.NEUTRAL),
         )
@@ -560,7 +560,7 @@ class WalletLogicTest {
         val categories = listOf(
             cat(1L, "Hobby"),
             cat(2L, "Gifts"),
-            cat(3L, "Software, apps, games"),
+            cat(3L, "Apps & games"),
         )
 
         // Token-only fallback test data (distinct normalized payees sharing first token):
@@ -851,13 +851,13 @@ class WalletLogicTest {
 
         val parsed = BudgetBakersApiImporter.parseRecordsJson(json)
         val csvBytes = BudgetBakersApiImporter.recordsToWalletCsv("Main Checking", parsed)
-        val preprocessed = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csvBytes, "Main_Checking.csv")
+        val preprocessed = CsvImport.preprocessWalletCsvIfApplicable(csvBytes, "Main_Checking.csv")
         val outText = preprocessed.decodeToString()
-        val rows = WalletCategoryCatalog.splitCsvRecords(outText)
+        val rows = CsvImport.splitCsvRecords(outText)
 
         assertEquals(3, rows.size)
         assertTrue(
-            rows[1].contains("Communication, PC › Software, apps, games"),
+            rows[1].contains("Free time › Apps & games"),
             "Expected nested category path in row 1, got: ${rows[1]}",
         )
         assertTrue(
@@ -1002,16 +1002,16 @@ class WalletLogicTest {
             N26;Others;EUR;50.00;50.00;Income;Transfer;Refund;2026-05-03T10:00:00.000Z;false;Friend;
         """.trimIndent()
 
-        val split = WalletCategoryCatalog.splitWalletCsvByAccount(multiCsv.encodeToByteArray(), "wallet_all.csv")
+        val split = CsvImport.splitWalletCsvByAccount(multiCsv.encodeToByteArray(), "wallet_all.csv")
         assertTrue(split != null && split.size == 2, "Expected multi-account map")
-        val n26Rows = WalletCategoryCatalog.splitCsvRecords(split!!["N26"]!!.decodeToString())
-        val ingRows = WalletCategoryCatalog.splitCsvRecords(split["ING Giro"]!!.decodeToString())
+        val n26Rows = CsvImport.splitCsvRecords(split!!["N26"]!!.decodeToString())
+        val ingRows = CsvImport.splitCsvRecords(split["ING Giro"]!!.decodeToString())
         assertEquals(3, n26Rows.size) // header + 2 N26 rows
         assertTrue(n26Rows[1].contains("Line 1\nLine 2"))
         assertEquals(2, ingRows.size) // header + 1 ING row
 
         // Single-account CSV returns null
-        val single = WalletCategoryCatalog.splitWalletCsvByAccount(split["ING Giro"]!!, "single.csv")
+        val single = CsvImport.splitWalletCsvByAccount(split["ING Giro"]!!, "single.csv")
         assertEquals(null, single)
     }
 

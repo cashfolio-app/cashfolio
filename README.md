@@ -22,9 +22,9 @@ Everything is stored in an encrypted SQLCipher database (`AES-256`) on the devic
 
 - **Local encrypted vault**: All accounts, transactions, splits, budgets, and holdings stay in a local SQLCipher database protected by passphrase or biometrics.
 - **Direct bank sync**: Connects directly from your device to German and European banks via FinTS 3.0 / HBCI or Enable Banking (PSD2), or works completely offline for manual accounts.
-- **Budgets and statistics**: Recurring budgets with pacing and forecasts, plus charts for balance history, cash flow, spending by category/label, outlook, and reports.
+- **Budgets and statistics**: Recurring budgets with pacing and forecasts, plus three clear views: what you spend, what comes in and goes out, and what you own and owe.
 - **Portfolio tracking**: Track stocks and ETFs with daily historical EUR valuation using public ISIN/ticker lookups (Yahoo Finance / OpenFIGI).
-- **Daily workflow**: Split transactions, transfers, custom categories, labels, local auto-categorization, encrypted backups, and import from Wallet by BudgetBakers (CSV or one-time API token).
+- **Daily workflow**: Split transactions, transfers, custom categories, labels, local auto-categorization, encrypted backups, and import from Wallet by BudgetBakers (CSV or one-time API token). CashFolio is independent and not affiliated with BudgetBakers.
 
 ## Building from Source
 

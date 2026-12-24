@@ -240,7 +240,7 @@ fun RecordsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                                     Row(
@@ -379,7 +379,9 @@ private fun SwipeableRecordRow(
                 if (willConfirm) WalletEmerald else WalletAmber
             }
             SwipeToDismissBoxValue.Settled -> {
-                if (willConfirm) WalletEmerald.copy(alpha = 0.75f) else WalletAmber.copy(alpha = 0.75f)
+                if (dismissState.dismissDirection == SwipeToDismissBoxValue.Settled) {
+                    Color.Transparent
+                } else if (willConfirm) WalletEmerald.copy(alpha = 0.75f) else WalletAmber.copy(alpha = 0.75f)
             }
         },
         label = "swipe_bg",
@@ -408,7 +410,7 @@ private fun SwipeableRecordRow(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (willConfirm) "Confirm" else "Unconfirm",
+                        text = if (willConfirm) "Confirm" else "Mark as new",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,

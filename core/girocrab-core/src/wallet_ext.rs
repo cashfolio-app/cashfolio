@@ -1,6 +1,6 @@
 //! Native SQLite storage for GiroWallet transfer pairs, split-part transfer links,
 //! investment portfolio positions & trades (step 77), saved filter templates (step 78),
-//! and flexible budgets (step 79).
+//! and budgets over any mix of categories, accounts and labels (step 79).
 
 use rusqlite::{Connection, OptionalExtension, params};
 

@@ -6,7 +6,7 @@ import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 
 /**
- * 100% on-device, privacy-first intelligent auto-categorizer:
+ * Suggests categories for new records, entirely on the device:
  * 1. Learns from the user's own categorized transaction history:
  *    - Exact counterparty IBAN match (strongest signal)
  *    - Normalized payee/merchant name match
@@ -180,9 +180,9 @@ object AutoCategorizer {
         if (isIncome) {
             return when {
                 containsAny(text, "gehalt", "lohn", "entgelt", "salary", "payroll", "bezüge", "vergütung") ->
-                    findCategory(arrayOf("wage, invoices", "salary", "income"))
+                    findCategory(arrayOf("salary", "gehalt", "income"))
                 containsAny(text, "dividende", "zinsen", "ausschüttung", "interest", "dividend", "cashback") ->
-                    findCategory(arrayOf("interests, dividends", "income"))
+                    findCategory(arrayOf("interest & dividends", "income"))
                 containsAny(text, "erstattung", "rückzahlung", "refund", "rückerstattung", "steuerrückzahlung") ->
                     findCategory(arrayOf("refunds", "income"))
                 else -> null
@@ -191,47 +191,47 @@ object AutoCategorizer {
 
         return when {
             containsAny(text, "rewe", "edeka", "aldi", "lidl", "penny", "netto", "kaufland", "tegut", "alnatura", "denns", "biomarkt", "supermarkt", "flink", "picnic") ->
-                findCategory(arrayOf("groceries", "food & drinks"))
+                findCategory(arrayOf("groceries", "food"))
             containsAny(text, "dm-drogerie", "dm drogerie", "rossmann", "müller drogerie", "budni", "drogerie") ->
-                findCategory(arrayOf("drug-store, chemist", "groceries"))
+                findCategory(arrayOf("drugstore", "groceries"))
             containsAny(text, "apotheke", "pharmacy", "arzt", "zahnarzt", "klinik", "krankenhaus", "doctor", "praxis") ->
-                findCategory(arrayOf("health care, doctor", "health"))
+                findCategory(arrayOf("doctor & pharmacy", "health"))
             containsAny(text, "bäckerei", "baeckerei", "bakery", "starbucks", "coffee", "café", "cafe", "kaffee", "bar ", "pub ", "kneipe") ->
-                findCategory(arrayOf("bar, cafe", "restaurant, fast-food"))
+                findCategory(arrayOf("coffee & bars", "eating out"))
             containsAny(text, "lieferando", "wolt", "uber eats", "mcdonald", "burger king", "subway", "nordsee", "dean&david", "vapiano", "l'osteria", "pizzeria", "döner", "sushi", "restaurant", "bistro", "mensa", "kantine") ->
-                findCategory(arrayOf("restaurant, fast-food", "food & drinks"))
+                findCategory(arrayOf("eating out", "food"))
             containsAny(text, "aral", "shell", "esso", "totalenergies", "jet tankstelle", "hem ", "tankstelle", "tankpool", "ionity", "enbw mobility", "fastned", "supercharger") ->
-                findCategory(arrayOf("fuel", "vehicle"))
+                findCategory(arrayOf("fuel & charging", "getting around"))
             containsAny(text, "db vertrieb", "deutsche bahn", "db fernverkehr", "kvv", "bvg", "mvv", "hvv", "vvs", "vgn", "rmv", "deutschlandticket", "flixbus", "uber trip", "bolt", "tier ", "lime ", "nextbike") ->
-                findCategory(arrayOf("public transport", "transportation"))
+                findCategory(arrayOf("bus & train", "getting around"))
             containsAny(text, "lufthansa", "ryanair", "easyjet", "eurowings", "booking.com", "airbnb", "hotel", "hostel", "expedia") ->
-                findCategory(arrayOf("holiday, trips, hotels", "life & entertainment"))
+                findCategory(arrayOf("travel", "free time"))
             containsAny(text, "miete", "kaltmiete", "warmmiete", "hausverwaltung", "wohnung", "nebenkosten") ->
-                findCategory(arrayOf("rent", "housing"))
+                findCategory(arrayOf("rent", "home"))
             containsAny(text, "stadtwerke", "strom", "gas", "vattenfall", "e.on", "enbw", "tibber", "octopus energy", "rundfunk", "ard zdf", "gez") ->
-                findCategory(arrayOf("energy, utilities", "housing"))
+                findCategory(arrayOf("electricity & heating", "home"))
             containsAny(text, "telekom", "vodafone", "o2 ", "telefonica", "1&1", "congstar", "fraenk", "sim.de", "drillisch") ->
-                findCategory(arrayOf("phone, mobile phone", "internet", "communication, pc"))
+                findCategory(arrayOf("phone", "internet", "bills & fees"))
             containsAny(text, "gitlab", "github", "openai", "chatgpt", "claude", "anthropic", "spotify", "netflix", "disney+", "amazon prime", "apple.com/bill", "google play", "google one", "icloud", "steam", "playstation", "nintendo", "dropbox", "notion", "1password") ->
-                findCategory(arrayOf("software, apps, games", "communication, pc"))
+                findCategory(arrayOf("apps & games", "streaming", "free time"))
             containsAny(text, "versicherung", "allianz", "huk-coburg", "huk24", "baloise", "axa ", "ergo ", "debeka", "techniker krankenkasse", "aok ", "barmer", "dak ", "haftpflicht", "hausrat", "berufsunfähigkeit") ->
-                findCategory(arrayOf("insurances", "financial expenses"))
+                findCategory(arrayOf("insurance", "bills & fees"))
             containsAny(text, "finanzamt", "steuer", "kfz-steuer", "grundsteuer") ->
-                findCategory(arrayOf("taxes", "financial expenses"))
+                findCategory(arrayOf("taxes", "bills & fees"))
             containsAny(text, "ikea", "obi ", "bauhaus", "hornbach", "toom ", "hagebau", "roller", "poco ", "dehner") ->
-                findCategory(arrayOf("home, garden", "housing"))
+                findCategory(arrayOf("furniture & garden", "home"))
             containsAny(text, "zalando", "h&m", "zara", "uniqlo", "nike", "adidas", "about you", "c&a", "peek & cloppenburg", "decathlon") ->
-                findCategory(arrayOf("clothes & shoes", "shopping"))
+                findCategory(arrayOf("clothing", "shopping"))
             containsAny(text, "mediamarkt", "saturn", "cyberport", "notebooksbilliger", "alternate", "mindfactory", "apple store") ->
-                findCategory(arrayOf("electronics, accessories", "shopping"))
+                findCategory(arrayOf("electronics", "shopping"))
             containsAny(text, "amazon", "amzn", "ebay", "etsy", "otto ") ->
                 findCategory(arrayOf("shopping"))
             containsAny(text, "fitx", "mcfit", "john reed", "urban sports", "fitness", "gym", "bouldern", "schwimmbad") ->
-                findCategory(arrayOf("active sport, fitness", "life & entertainment"))
+                findCategory(arrayOf("sport", "health"))
             containsAny(text, "thalia", "hugendubel", "audible", "kindle", "kino", "cinemaxx", "cinestar", "eventim") ->
-                findCategory(arrayOf("books, audio, subscriptions", "culture, sport events", "life & entertainment"))
+                findCategory(arrayOf("books & music", "events", "free time"))
             containsAny(text, "kontoführung", "entgeltabrechnung", "jahresgebühr", "kartengebühr", "gebühr") ->
-                findCategory(arrayOf("charges, fees", "financial expenses"))
+                findCategory(arrayOf("bank fees", "bills & fees"))
             else -> null
         }
     }

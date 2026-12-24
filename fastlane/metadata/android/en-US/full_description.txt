@@ -16,7 +16,7 @@ DIRECT BANK SYNC (5,000+ BANKS)
 BUDGETS & SPENDING INSIGHTS
 • Custom monthly, weekly, yearly, or one-time budgets across accounts, categories, and labels
 • Deep budget analytics: pacing indicators, category/label breakdowns, forecasted spend, and multi-period trends
-• Interactive statistics: Balance Trend, Cash Flow, Spending Breakdown, Outlook, Reports, and more
+• Three clear views: what you spend, what comes in and goes out, what you own and owe
 • On-device auto-categorization that learns from your past transactions without sending data anywhere
 
 INVESTMENT & ETF PORTFOLIO
@@ -28,3 +28,5 @@ POWERFUL DAILY TOOLS
 • Split transactions, transfers (including archived accounts), custom categories, labels, and recurring rules
 • Easy migration from Wallet by BudgetBakers (direct one-time API import or multi-account CSV import)
 • Clean Material 3 interface built for speed and clarity
+
+CashFolio is an independent app and not affiliated with BudgetBakers.

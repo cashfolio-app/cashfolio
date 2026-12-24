@@ -70,7 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
-import de.girocrab.wallet.model.WalletCategoryCatalog
+import de.girocrab.wallet.model.CategoryCatalog
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.parseHexColor
 import de.girocrab.wallet.ui.theme.WalletAmber
@@ -111,7 +111,7 @@ fun CategoryManagerSheet(
     }
 
     val standardParentNames = remember {
-        WalletCategoryCatalog.all.map { it.name.lowercase() }.toSet()
+        CategoryCatalog.all.map { it.name.lowercase() }.toSet()
     }
 
     val visibleCats = remember(categories) {

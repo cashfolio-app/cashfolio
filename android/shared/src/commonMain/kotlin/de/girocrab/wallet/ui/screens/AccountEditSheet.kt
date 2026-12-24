@@ -864,7 +864,7 @@ private val DE_DATE_RE = Regex("""\b(\d{2})\.(\d{2})\.(\d{4})\b""")
  */
 private fun filterCsvBeforeDate(raw: ByteArray, cutoffIsoDate: String): ByteArray {
     val text = raw.decodeToString()
-    val records = de.girocrab.wallet.model.WalletCategoryCatalog.splitCsvRecords(text)
+    val records = de.girocrab.wallet.model.CsvImport.splitCsvRecords(text)
     if (records.size <= 1) return raw
     val out = ArrayList<String>(records.size)
     out.add(records.first())

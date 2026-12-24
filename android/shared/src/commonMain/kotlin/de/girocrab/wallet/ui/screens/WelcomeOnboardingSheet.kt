@@ -1,6 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import de.girocrab.wallet.platform.rememberFilePicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,14 +69,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletTransferBlue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun WelcomeOnboardingDialog(
@@ -164,29 +161,29 @@ fun WelcomeOnboardingDialog(
                     OnboardingOptionCard(
                         icon = Icons.Rounded.AccountBalance,
                         iconTint = WalletEmerald,
-                        title = "Connect a Bank",
-                        subtitle = "FinTS 3.0 & PSD2",
+                        title = "Connect your bank",
+                        subtitle = "Balances and records arrive by themselves",
                         onClick = onConnectBank,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.SwapHoriz,
                         iconTint = WalletTransferBlue,
-                        title = "Migrate from Wallet by BudgetBakers",
-                        subtitle = "1-Click API Token or CSV · Finanzguru coming soon",
+                        title = "Import from another app",
+                        subtitle = "Wallet by BudgetBakers or a CSV file",
                         onClick = onMigrateFromWallet,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         iconTint = WalletAmber,
-                        title = "Start Manually",
-                        subtitle = "Create accounts & track offline",
+                        title = "Start by hand",
+                        subtitle = "Add accounts and records yourself",
                         onClick = onStartManually,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.Backup,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = "Restore Encrypted Backup",
-                        subtitle = "Load a .sqlite CashFolio backup",
+                        title = "Restore a backup",
+                        subtitle = "Continue with your CashFolio data",
                         onClick = {
                             pickRestoreLauncher.launch()
                         },
@@ -226,7 +223,7 @@ fun WelcomeOnboardingDialog(
                     restoreError = null
                 }
             },
-            title = { Text("Restore Encrypted Backup", fontWeight = FontWeight.Bold) },
+            title = { Text("Restore a backup", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -432,12 +429,12 @@ fun WalletMigrationSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Migrate from Wallet",
+                        text = "Import from Wallet",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Wallet by BudgetBakers · Direct on-device import",
+                        text = NOT_AFFILIATED,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -681,3 +678,6 @@ fun WalletMigrationSheet(
         }
     }
 }
+
+internal const val NOT_AFFILIATED =
+    "CashFolio is an independent app and not affiliated with BudgetBakers. \"Wallet\" is their product; the name is only used to describe the import."

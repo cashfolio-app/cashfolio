@@ -17,7 +17,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,7 +92,7 @@ class StoreScreenshotsTest {
         val homeState = StoreScreenshotFixtures.buildBaseState(selectedTab = WalletTab.HOME)
         val statsState = StoreScreenshotFixtures.buildBaseState(
             selectedTab = WalletTab.STATS,
-            selectedStatsTab = StatsTab.BALANCE,
+            selectedStatsTab = StatsTab.SPENDING,
         )
         val planningState = StoreScreenshotFixtures.buildBaseState(selectedTab = WalletTab.PLANNING)
         val portfolioState = StoreScreenshotFixtures.buildBaseState(
@@ -135,10 +135,10 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "2-Statistics",
                 style = PosterStyle.Brand,
-                headlineEn = "Track your\nwealth trend",
-                subtitleEn = "Interactive balance history, cash flow and spending breakdowns.",
-                headlineDe = "Dein Vermögen\nim Aufwärtstrend",
-                subtitleDe = "Interaktive Verläufe für Kontostand, Cashflow und Ausgaben.",
+                headlineEn = "See where your\nmoney goes",
+                subtitleEn = "Spending, income and net worth in three clear views.",
+                headlineDe = "Sieh, wohin dein\nGeld geht",
+                subtitleDe = "Ausgaben, Einnahmen und Vermögen in drei klaren Ansichten.",
                 content = {
                     MockWalletAppShell(state = statsState) {
                         StatsScreen(
@@ -351,9 +351,9 @@ private fun MockWalletAppShell(
                     }
                     IconButton(onClick = {}) {
                         Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "Vault",
-                            tint = WalletEmerald,
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },

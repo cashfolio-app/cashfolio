@@ -27,13 +27,9 @@ enum class WalletTab(val label: String) {
 }
 
 enum class StatsTab(val label: String) {
-    BALANCE("Balance"),
-    OUTLOOK("Outlook"),
-    CASH_FLOW("Cash-flow"),
     SPENDING("Spending"),
-    CREDIT("Credit"),
-    REPORTS("Reports"),
-    ASSETS("Assets"),
+    IN_AND_OUT("In & out"),
+    NET_WORTH("Net worth"),
 }
 
 enum class RecordType(val label: String) {
@@ -43,19 +39,18 @@ enum class RecordType(val label: String) {
 }
 
 enum class TimeRange(val label: String) {
-    // Left pager tab (rolling)
-    DAYS_7("7D"),
-    DAYS_30("30D"),
-    WEEKS_12("12W"),
-    MONTHS_6("6M"),
-    YEAR_1("1Y"),
-    // Middle pager tab (steppable dropdown)
-    TODAY("Today"),
-    THIS_WEEK("This Week"),
-    THIS_MONTH("This Month"),
-    THIS_YEAR("This Year"),
-    // Right pager tab (custom date range)
-    CUSTOM("Date Range"),
+    // Up to today
+    DAYS_7("Last 7 days"),
+    DAYS_30("Last 30 days"),
+    WEEKS_12("Last 12 weeks"),
+    MONTHS_6("Last 6 months"),
+    YEAR_1("Last 12 months"),
+    // Can be stepped back and forth
+    TODAY("Day"),
+    THIS_WEEK("Week"),
+    THIS_MONTH("Month"),
+    THIS_YEAR("Year"),
+    CUSTOM("Choose dates…"),
 }
 
 enum class RecordFilterDirection(val label: String) {
@@ -82,9 +77,9 @@ data class SpendingNatureSummary(
 }
 
 enum class ComparisonMetric(val label: String) {
-    CASH_FLOW("Cash flow"),
-    EXPENSES("Expenses"),
-    INCOME("Income"),
+    CASH_FLOW("Left over"),
+    EXPENSES("Out"),
+    INCOME("In"),
 }
 
 data class ComparisonMetricSeries(
@@ -181,13 +176,13 @@ data class WalletUiState(
     val onboardingDismissed: Boolean = true,
 
     val selectedTab: WalletTab = WalletTab.HOME,
-    val selectedStatsTab: StatsTab = StatsTab.BALANCE,
+    val selectedStatsTab: StatsTab = StatsTab.SPENDING,
     val selectedRange: TimeRange = TimeRange.THIS_MONTH,
     val periodOffset: Int = 0, // 0 = current period, -1 = previous, -2 = two ago...
     val customDateFrom: String? = null,
     val customDateTo: String? = null,
     val monthStartDay: Int = 25,
-    val activePeriodLabel: String = "This Month",
+    val activePeriodLabel: String = "Month",
     val selectedAccountIds: Set<Long> = emptySet(), // empty = All accounts
     val filterChecked: Boolean? = null, // null = All, true = Confirmed, false = Unconfirmed
 

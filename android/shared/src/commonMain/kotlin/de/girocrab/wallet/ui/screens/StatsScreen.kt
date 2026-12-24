@@ -1,16 +1,14 @@
 package de.girocrab.wallet.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,13 +22,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,34 +42,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.Booking
+import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.FilterTemplate
 import de.girocrab.wallet.model.StatsTab
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.shortName
-import de.girocrab.wallet.ui.components.BalanceForecastWaterfallChart
 import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.CashFlowTrendChart
 import de.girocrab.wallet.ui.components.ColumnTrackBarChart
-import de.girocrab.wallet.ui.components.ComparisonBlue
-import de.girocrab.wallet.ui.components.NatureMonthBar
-import de.girocrab.wallet.ui.components.NatureStackedBarChart
-import de.girocrab.wallet.ui.components.SpendingDonutChart
-import de.girocrab.wallet.ui.components.WalletHorizontalBarRow
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
+import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountTileColor
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatMoney
@@ -86,6 +74,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Month
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     state: WalletUiState,
@@ -102,23 +91,17 @@ fun StatsScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(selectedIdx) {
-        if (pagerState.currentPage != selectedIdx) {
-            pagerState.animateScrollToPage(selectedIdx)
-        }
+        if (pagerState.currentPage != selectedIdx) pagerState.animateScrollToPage(selectedIdx)
     }
     LaunchedEffect(pagerState.settledPage) {
         val swipedTab = tabs[pagerState.settledPage]
-        if (swipedTab != state.selectedStatsTab) {
-            onSelectStatsTab(swipedTab)
-        }
+        if (swipedTab != state.selectedStatsTab) onSelectStatsTab(swipedTab)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Statistics tabs: Balance | Outlook | Cash-flow | Spending | Credit | Reports | Assets
-        ScrollableTabRow(
+        PrimaryTabRow(
             selectedTabIndex = pagerState.currentPage,
-            edgePadding = 10.dp,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
         ) {
             tabs.forEachIndexed { idx, tab ->
                 Tab(
@@ -127,16 +110,10 @@ fun StatsScreen(
                         onSelectStatsTab(tab)
                         scope.launch { pagerState.animateScrollToPage(idx) }
                     },
-                    text = {
-                        Text(
-                            text = tab.label,
-                            fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium,
-                        )
-                    },
+                    text = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
                 )
             }
         }
-
         InstantFilterTemplatesBar(
             state = state,
             onApplyTemplate = onApplyTemplate,
@@ -144,1301 +121,488 @@ fun StatsScreen(
             onOpenFilterSheet = onOpenFilterSheet,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
-
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { pageIdx ->
+        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 84.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 88.dp),
             ) {
-                when (tabs[pageIdx]) {
-                    StatsTab.BALANCE -> item { BalanceTabContent(state) }
-                    StatsTab.OUTLOOK -> item { OutlookTabContent(state) }
-                    StatsTab.CASH_FLOW -> item { CashFlowTabContent(state) }
-                    StatsTab.SPENDING -> item {
-                        SpendingTabContent(
-                            state = state,
-                            onBookingClick = onBookingClick,
-                            onOpenCategoryRecords = onOpenCategoryRecords,
-                        )
+                item {
+                    when (tabs[page]) {
+                        StatsTab.SPENDING -> SpendingTab(state, onBookingClick, onOpenCategoryRecords)
+                        StatsTab.IN_AND_OUT -> InAndOutTab(state, onOpenCategoryRecords)
+                        StatsTab.NET_WORTH -> NetWorthTab(state)
                     }
-                    StatsTab.CREDIT -> item { CreditTabContent() }
-                    StatsTab.REPORTS -> item {
-                        ReportsTabContent(
-                            state = state,
-                            onOpenCategoryRecords = onOpenCategoryRecords,
-                        )
-                    }
-                    StatsTab.ASSETS -> item { AssetsTabContent(state) }
                 }
             }
         }
     }
 }
 
-// =========================================================================
-// TAB 1: BALANCE (Balance Trend | Balance by Accounts | Balance by Currencies)
-// =========================================================================
+// ---- Spending -----------------------------------------------------------------------------------
 
 @Composable
-private fun BalanceTabContent(state: WalletUiState) {
-    val sortedDays = remember(state.dayBalances) { state.dayBalances.sortedBy { it.date } }
-    val startBalance = sortedDays.firstOrNull()?.balanceCents ?: state.totalBalanceCents
-    val endBalance = sortedDays.lastOrNull()?.balanceCents ?: state.totalBalanceCents
-    val delta = endBalance - startBalance
-    val deltaPct = if (abs(startBalance) > 0L) ((delta.toDouble() / abs(startBalance).toDouble()) * 100.0).toInt() else 0
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WalletDashboardCard(
-            title = "Balance Trend",
-            subtitle = "Do I have more money than before?",
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column {
-                    Text(
-                        text = state.activePeriodLabel.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = formatMoney(endBalance, state.primaryCurrency, state.privacyMode),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "vs past period",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "${if (deltaPct >= 0) "+" else ""}$deltaPct%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (delta >= 0) WalletIncomeGreen else WalletExpenseRed,
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            BalanceTrendChart(
-                points = state.dayBalances,
-                privacyMode = state.privacyMode,
-                currency = state.primaryCurrency,
-                chartHeight = 176.dp,
-            )
-        }
-
-        // Balance by Accounts (horizontal colored bars sorted descending)
-        val sortedAccounts = remember(state.accounts) {
-            state.accounts.sortedByDescending { it.balanceCents }
-        }
-        val maxAccAbs = sortedAccounts.maxOfOrNull { abs(it.balanceCents) }?.coerceAtLeast(1L) ?: 1L
-        WalletDashboardCard(
-            title = "Balance by Accounts",
-            subtitle = "In which accounts do I have most of my money?",
-        ) {
-            Text(
-                text = formatMoney(state.totalBalanceCents, state.primaryCurrency, state.privacyMode),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                sortedAccounts.forEachIndexed { idx, acc ->
-                    val origIdx = state.accounts.indexOfFirst { it.id == acc.id }.coerceAtLeast(idx)
-                    WalletHorizontalBarRow(
-                        label = acc.name,
-                        valueText = formatMoney(acc.balanceCents, acc.currency, state.privacyMode),
-                        fraction = (abs(acc.balanceCents).toFloat() / maxAccAbs.toFloat()).coerceIn(0f, 1f),
-                        barColor = accountTileColor(acc, origIdx),
-                    )
-                }
-            }
-            if (state.archivedAccounts.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "+ ${state.archivedAccounts.size} archived account${if (state.archivedAccounts.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Balance by Currencies
-        val byCurrency = remember(state.accounts) {
-            state.accounts.groupBy { it.currency.ifBlank { "EUR" } }
-                .mapValues { (_, list) -> list.sumOf { it.balanceCents } }
-                .entries
-                .sortedByDescending { abs(it.value) }
-        }
-        val totalCurrAbs = byCurrency.sumOf { abs(it.value) }.coerceAtLeast(1L).toFloat()
-        val currColors = listOf(Color(0xFF00BCD4), ComparisonBlue, WalletEmerald, WalletAmber, Color(0xFFAB47BC))
-        WalletDashboardCard(
-            title = "Balance by Currencies",
-            subtitle = "How much do I have in foreign currencies?",
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(18.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                byCurrency.forEachIndexed { idx, (_, sum) ->
-                    val share = (abs(sum) / totalCurrAbs).coerceAtLeast(0.02f)
-                    Box(
-                        modifier = Modifier
-                            .weight(share)
-                            .fillMaxSize()
-                            .background(currColors[idx % currColors.size]),
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            byCurrency.forEachIndexed { idx, (curr, sum) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(currColors[idx % currColors.size]),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(curr, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    }
-                    Text(
-                        text = formatMoney(sum, curr, state.privacyMode),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-// =========================================================================
-// TAB 2: OUTLOOK (Planned Payments by Category | Timeline | Balance Forecast)
-// =========================================================================
-
-@Composable
-private fun OutlookTabContent(state: WalletUiState) {
-    val plannedTotal = state.plannedPayments.sumOf { abs(it.amountCents) }
-    val plannedByCategory = remember(state.plannedPayments, state.recurringSeries) {
-        if (state.plannedPayments.isNotEmpty()) {
-            state.plannedPayments.groupBy { it.counterparty.ifBlank { it.purpose.ifBlank { "Planned" } } }
-                .mapValues { (_, list) -> list.sumOf { abs(it.amountCents) } }
-                .entries
-                .sortedByDescending { it.value }
-                .take(6)
-        } else {
-            state.recurringSeries.groupBy { it.name.ifBlank { "Recurring" } }
-                .mapValues { (_, list) -> list.sumOf { abs(it.amountCents) } }
-                .entries
-                .sortedByDescending { it.value }
-                .take(6)
-        }
-    }
-    val timelineBars = remember(state.plannedPayments) {
-        state.plannedPayments.groupBy { it.date.take(7) }
-            .entries
-            .sortedBy { it.key }
-            .map { (ym, list) ->
-                val m = ym.takeLast(2).toIntOrNull()
-                val lbl = m?.let {
-                    runCatching { "${Month(it).shortName} ${ym.take(4)}" }.getOrDefault(ym)
-                } ?: ym
-                lbl to list.sumOf { abs(it.amountCents) }
-            }
-    }
-    val plannedNet = state.plannedPayments.sumOf { it.amountCents }
-    val expectedSpend = state.recurringSeries.filter { it.amountCents < 0L }.sumOf { abs(it.amountCents) }
-    val expectedInc = state.recurringSeries.filter { it.amountCents > 0L }.sumOf { it.amountCents }
-    val endingForecast = state.totalBalanceCents + plannedNet - expectedSpend + expectedInc
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WalletDashboardCard(
-            title = "Planned Payments by Category",
-            subtitle = "What are my top bills / payments in the next period?",
-        ) {
-            Text(
-                text = state.activePeriodLabel.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = formatMoney(if (plannedTotal > 0L) plannedTotal else expectedSpend, state.primaryCurrency, state.privacyMode),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-            if (plannedByCategory.isEmpty()) {
-                Text("No upcoming planned payments yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                val maxCat = plannedByCategory.maxOf { it.value }.coerceAtLeast(1L).toFloat()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    plannedByCategory.forEach { (name, amt) ->
-                        WalletHorizontalBarRow(
-                            label = name,
-                            valueText = formatMoney(amt, state.primaryCurrency, state.privacyMode),
-                            fraction = amt / maxCat,
-                            barColor = Color(0xFF0097A7),
-                        )
-                    }
-                }
-            }
-        }
-
-        WalletDashboardCard(
-            title = "Planned Payments Timeline",
-            subtitle = "When and how much do I have to pay in the next period?",
-        ) {
-            if (timelineBars.isEmpty()) {
-                Text("No scheduled payments on the timeline yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                ColumnTrackBarChart(
-                    bars = timelineBars,
-                    barColor = Color(0xFF0097A7),
-                    privacyMode = state.privacyMode,
-                    currency = state.primaryCurrency,
-                    chartHeight = 128.dp,
-                )
-            }
-        }
-
-        WalletDashboardCard(
-            title = "Balance Forecast",
-            subtitle = "Will I have enough money to pay my bills?",
-        ) {
-            Text(
-                text = state.activePeriodLabel.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = formatMoney(endingForecast, state.primaryCurrency, state.privacyMode),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-            BalanceForecastWaterfallChart(
-                startingCents = state.totalBalanceCents,
-                plannedNetCents = plannedNet,
-                expectedSpendingCents = expectedSpend,
-                expectedIncomeCents = expectedInc,
-                privacyMode = state.privacyMode,
-                currency = state.primaryCurrency,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LegendSquare("Positive", WalletIncomeGreen)
-                LegendSquare("Negative", WalletExpenseRed)
-                LegendSquare("Forecast", ComparisonBlue)
-            }
-        }
-    }
-}
-
-// =========================================================================
-// TAB 3: CASH FLOW (Cash Flow | Cash Flow Trend | Period to Period Comparison)
-// =========================================================================
-
-@Composable
-private fun CashFlowTabContent(state: WalletUiState) {
-    val net = state.periodIncomeCents - state.periodExpenseCents
-    val prevNet = state.periodComparison.cashFlow.previousTotalCents
-    val vsPct = if (abs(prevNet) > 0L) (((net - prevNet).toDouble() / abs(prevNet).toDouble()) * 100.0).toInt() else 0
-    val maxBar = maxOf(state.periodIncomeCents, state.periodExpenseCents, 1L).toFloat()
-    var trendMode by remember { mutableIntStateOf(0) } // 0 = Trend, 1 = Cumulative
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        WalletDashboardCard(
-            title = "Cash Flow",
-            subtitle = "Am I spending less than I make?",
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column {
-                    Text(state.activePeriodLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = formatMoney(net, state.primaryCurrency, state.privacyMode, showPlus = true),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (prevNet != 0L) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("vs past period", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            text = "${if (vsPct >= 0) "+" else ""}$vsPct%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (vsPct >= 0) WalletIncomeGreen else WalletExpenseRed,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            WalletHorizontalBarRow(
-                label = "Income",
-                valueText = formatMoney(state.periodIncomeCents, state.primaryCurrency, state.privacyMode),
-                fraction = state.periodIncomeCents / maxBar,
-                barColor = WalletIncomeGreen,
-            )
-            Spacer(Modifier.height(8.dp))
-            WalletHorizontalBarRow(
-                label = "Expenses",
-                valueText = formatMoney(-state.periodExpenseCents, state.primaryCurrency, state.privacyMode),
-                fraction = state.periodExpenseCents / maxBar,
-                barColor = WalletExpenseRed,
-            )
-        }
-
-        WalletDashboardCard(
-            title = "Cash Flow Trend",
-            subtitle = "In which periods was I saving more or less money?",
-        ) {
-            WalletSegmentedToggle(
-                options = listOf("Trend", "Cumulative"),
-                selectedIndex = trendMode,
-                onSelect = { trendMode = it },
-            )
-            Spacer(Modifier.height(10.dp))
-            CashFlowTrendChart(
-                periods = state.cashflow,
-                cumulative = trendMode == 1,
-                privacyMode = state.privacyMode,
-                currency = state.primaryCurrency,
-                chartHeight = 168.dp,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LegendSquare("Cash flow", MaterialTheme.colorScheme.onSurface)
-                if (trendMode == 0) {
-                    LegendSquare("Incomes", WalletIncomeGreen)
-                    LegendSquare("Expenses", WalletExpenseRed)
-                }
-            }
-        }
-
-        PeriodComparisonCard(state = state)
-    }
-}
-
-// =========================================================================
-// TAB 4: SPENDING (Spending by Categories/Labels + Trend + Top 5 | Nature)
-// =========================================================================
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SpendingTabContent(
+private fun SpendingTab(
     state: WalletUiState,
     onBookingClick: (Booking) -> Unit,
     onOpenCategoryRecords: (Long?) -> Unit,
 ) {
     val catById = remember(state.categories) { state.categories.associateBy { it.id } }
-    val splitLinksByUuid = remember(state.splitTransferLinks) { state.splitTransferLinks.associateBy { it.splitUuid } }
-    val accountsById = remember(state.accounts) { state.accounts.associateBy { it.id } }
-    val neutralCatIds = remember(state.categories) {
-        state.categories
-            .filter {
-                it.role == CategoryRole.NEUTRAL ||
-                    it.editName.equals("Transfer", ignoreCase = true) ||
-                    it.editName.equals("Transfer, withdraw", ignoreCase = true)
-            }
-            .map { it.id }
-            .toSet()
-    }
-    val allExpenses = remember(state.bookings, neutralCatIds) {
-        state.bookings.filter { b ->
-            b.amountCents < 0L &&
-                (b.categoryId == null || b.categoryId !in neutralCatIds) &&
-                !b.counterparty.startsWith("Transfer → ") &&
-                !b.counterparty.startsWith("Transfer ← ")
-        }
-    }
+    val splitLinks = remember(state.splitTransferLinks) { state.splitTransferLinks.associateBy { it.splitUuid } }
+    val expenses = remember(state.bookings, state.categories) { withoutTransfers(state).filter { it.amountCents < 0L } }
 
-    var groupMode by remember { mutableIntStateOf(0) } // 0 = Categories, 1 = Labels
-    var drilledParentId by remember { mutableStateOf<Long?>(null) }
-    var drilledUncategorized by remember { mutableStateOf(false) }
-    var selectedSliceId by remember { mutableStateOf<Long?>(null) }
-    var natureFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Must, 2=Need, 3=Want
+    var byLabel by remember { mutableStateOf(false) }
+    var openCategoryId by remember { mutableStateOf<Long?>(null) }
+    val openCategory = openCategoryId?.let { catById[it] }
 
-    fun isUnderCategory(catId: Long?, ancestorId: Long): Boolean {
-        var cur = catId ?: return false
+    fun isIn(categoryId: Long?, ancestorId: Long): Boolean {
         val seen = HashSet<Long>()
-        while (seen.add(cur)) {
-            if (cur == ancestorId) return true
-            cur = catById[cur]?.parentId ?: return false
+        var current = categoryId
+        while (current != null && seen.add(current)) {
+            if (current == ancestorId) return true
+            current = catById[current]?.parentId
         }
         return false
     }
 
-    // Label breakdown for Labels toggle
-    val labelSpending = remember(allExpenses) {
-        val map = mutableMapOf<Long?, MutableList<Booking>>()
-        for (b in allExpenses) {
-            if (b.tags.isEmpty()) {
-                map.getOrPut(null) { mutableListOf() }.add(b)
-            } else {
-                b.tags.forEach { t -> map.getOrPut(t.id) { mutableListOf() }.add(b) }
-            }
-        }
-        val tagById = (state.tags + state.archivedTags).associateBy { it.id }
-        val total = map.values.sumOf { list -> list.sumOf { abs(it.amountCents) } }.coerceAtLeast(1L)
-        map.entries.map { (tid, list) ->
-            val t = tid?.let { tagById[it] }
-            val sum = list.sumOf { abs(it.amountCents) }
-            CategorySpending(
-                categoryId = tid,
-                name = t?.name ?: "No label",
-                colorHex = t?.colorHex?.ifBlank { "#78909C" } ?: "#78909C",
-                symbol = "",
-                amountCents = sum,
-                share = sum.toFloat() / total.toFloat(),
-            )
-        }.sortedByDescending { it.amountCents }
-    }
-
-    val drilledParent = drilledParentId?.let { catById[it] }
-
-    val subItems = remember(allExpenses, state.splitsByBookingId, splitLinksByUuid, drilledParentId, catById, neutralCatIds) {
-        val pid = drilledParentId ?: return@remember emptyList()
-        val sums = mutableMapOf<Long?, Long>()
-        for (b in allExpenses) {
-            val parts = state.splitsByBookingId[b.id]
-            if (!parts.isNullOrEmpty()) {
-                for (sp in parts) {
-                    if (sp.amountCents >= 0L || sp.uuid in splitLinksByUuid || sp.note.startsWith("⇄")) continue
-                    if (sp.categoryId != null && sp.categoryId in neutralCatIds) continue
-                    if (isUnderCategory(sp.categoryId, pid)) {
-                        sums[sp.categoryId] = (sums[sp.categoryId] ?: 0L) + abs(sp.amountCents)
-                    }
+    val items = remember(expenses, state.spendingByCategory, state.splitsByBookingId, splitLinks, catById, byLabel, openCategoryId) {
+        val openId = openCategoryId
+        when {
+            byLabel -> spendingByLabel(state, expenses)
+            openId == null -> state.spendingByCategory
+            else -> {
+                val sums = mutableMapOf<Long, Long>()
+                for (b in expenses) {
+                    val parts = state.splitsByBookingId[b.id].orEmpty()
+                        .filter { it.amountCents < 0L && it.uuid !in splitLinks && !it.note.startsWith("⇄") }
+                    val amounts = if (b.splitCount > 0u) parts.map { it.categoryId to it.amountCents } else listOf(b.categoryId to b.amountCents)
+                    for ((id, cents) in amounts) if (id != null && isIn(id, openId)) sums[id] = (sums[id] ?: 0L) + abs(cents)
                 }
-            } else if (isUnderCategory(b.categoryId, pid)) {
-                sums[b.categoryId] = (sums[b.categoryId] ?: 0L) + abs(b.amountCents)
-            }
-        }
-        val total = sums.values.sum().coerceAtLeast(1L)
-        sums.entries.map { (cid, sum) ->
-            val c = cid?.let { catById[it] }
-            CategorySpending(
-                categoryId = cid,
-                name = c?.editName?.ifBlank { c.name } ?: "General",
-                colorHex = c?.colorHex?.ifBlank { "#78909C" } ?: "#78909C",
-                symbol = c?.sfSymbol ?: "",
-                amountCents = sum,
-                share = sum.toFloat() / total.toFloat(),
-            )
-        }.sortedByDescending { it.amountCents }
-    }
-
-    val activeItems = when {
-        groupMode == 1 -> labelSpending
-        drilledParentId != null -> subItems
-        else -> state.spendingByCategory
-    }
-    val activeTotal = activeItems.sumOf { it.amountCents }
-
-    val matchingBookings = remember(allExpenses, state.splitsByBookingId, splitLinksByUuid, groupMode, drilledParentId, drilledUncategorized, selectedSliceId, catById) {
-        if (groupMode == 1) {
-            when (val tid = selectedSliceId) {
-                null -> allExpenses
-                else -> allExpenses.filter { b -> b.tags.any { it.id == tid } }
-            }
-        } else {
-            fun bookingMatchesCat(b: Booking, targetId: Long, includeDescendants: Boolean): Boolean {
-                val parts = state.splitsByBookingId[b.id]
-                return if (!parts.isNullOrEmpty()) {
-                    parts.any { sp ->
-                        sp.uuid !in splitLinksByUuid && !sp.note.startsWith("⇄") &&
-                            if (includeDescendants) isUnderCategory(sp.categoryId, targetId) else sp.categoryId == targetId
-                    }
-                } else {
-                    if (includeDescendants) isUnderCategory(b.categoryId, targetId) else b.categoryId == targetId
+                val total = sums.values.sum().coerceAtLeast(1L)
+                sums.entries.sortedByDescending { it.value }.map { (id, cents) ->
+                    val c = catById.getValue(id)
+                    val name = c.editName.ifBlank { c.name }
+                    CategorySpending(id, if (id == openId) "$name (general)" else name, c.colorHex, c.sfSymbol, cents, cents.toFloat() / total)
                 }
             }
-            when {
-                selectedSliceId != null -> allExpenses.filter { bookingMatchesCat(it, selectedSliceId!!, includeDescendants = drilledParentId == null) }
-                drilledParentId != null -> allExpenses.filter { bookingMatchesCat(it, drilledParentId!!, includeDescendants = true) }
-                drilledUncategorized -> allExpenses.filter { b ->
-                    val parts = state.splitsByBookingId[b.id]
-                    if (!parts.isNullOrEmpty()) parts.any { it.uuid !in splitLinksByUuid && !it.note.startsWith("⇄") && it.categoryId == null } else b.categoryId == null
-                }
-                else -> allExpenses
-            }
-        }.sortedByDescending { abs(it.amountCents) }
-    }
-
-    val trendBars = remember(matchingBookings) {
-        matchingBookings.groupBy { it.bookingDate.take(7) }
-            .entries
-            .sortedBy { it.key }
-            .map { (ym, list) ->
-                val m = ym.takeLast(2).toIntOrNull()
-                val lbl = m?.let {
-                    runCatching { "${Month(it).shortName} ${ym.take(4)}" }.getOrDefault(ym)
-                } ?: ym
-                lbl to list.sumOf { abs(it.amountCents) }
-            }
-    }
-
-    val prevExp = state.periodComparison.expenses.previousTotalCents
-    val expPct = if (prevExp > 0L) (((activeTotal - prevExp).toDouble() / prevExp.toDouble()) * 100.0).toInt() else 0
-
-    // Nature of Spending monthly stacked bars + top categories
-    fun natureBucket(catName: String): Int {
-        val n = catName.lowercase()
-        return when {
-            listOf("rent", "housing", "energy", "utilit", "insur", "tax", "loan", "mortgage", "health", "grocer", "transport").any { it in n } -> 1 // Must
-            listOf("cloth", "shoe", "phone", "internet", "software", "vehicle", "fuel", "home", "garden", "education").any { it in n } -> 2 // Need
-            else -> 3 // Want
         }
     }
+    val total = if (byLabel) expenses.sumOf { -it.amountCents } else items.sumOf { it.amountCents }
+    val previous = state.periodComparison.expenses.previousTotalCents
 
-    val natureBars = remember(allExpenses) {
-        allExpenses.groupBy { it.bookingDate.take(7) }
-            .entries
-            .sortedBy { it.key }
-            .map { (ym, list) ->
-                var must = 0L
-                var need = 0L
-                var want = 0L
-                for (b in list) {
-                    val amt = abs(b.amountCents)
-                    when (natureBucket(b.categoryName)) {
-                        1 -> must += amt
-                        2 -> need += amt
-                        else -> want += amt
-                    }
-                }
-                val m = ym.takeLast(2).toIntOrNull()
-                val lbl = m?.let {
-                    runCatching { "${Month(it).shortName} ${ym.take(4)}" }.getOrDefault(ym)
-                } ?: ym
-                NatureMonthBar(lbl, must, need, want)
-            }
-    }
-
-    val natureFilteredCategories = remember(allExpenses, natureFilter) {
-        val map = mutableMapOf<String, Pair<Long, Int>>() // name -> (cents, bucket)
-        for (b in allExpenses) {
-            val name = b.categoryName.ifBlank { "Uncategorized" }
-            val bucket = natureBucket(name)
-            if (natureFilter != 0 && bucket != natureFilter) continue
-            val prev = map[name]?.first ?: 0L
-            map[name] = (prev + abs(b.amountCents)) to bucket
-        }
-        map.entries.sortedByDescending { it.value.first }.take(10)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WalletDashboardCard(
-            title = if (drilledParent != null) drilledParent.editName.ifBlank { drilledParent.name } else "Spending by Categories or Labels",
-            subtitle = if (drilledParent != null) "Subcategories · Tap a slice to filter" else "Where does my money go?",
-            trailing = if (drilledParentId != null || drilledUncategorized) {
+            title = openCategory?.editName ?: "Spent",
+            subtitle = state.activePeriodLabel,
+            trailing = if (openCategoryId == null) null else {
                 {
-                    TextButton(
-                        onClick = {
-                            drilledParentId = null
-                            drilledUncategorized = false
-                            selectedSliceId = null
-                        },
-                    ) {
+                    TextButton(onClick = { openCategoryId = null }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("All")
+                        Text("All categories")
                     }
                 }
-            } else {
-                null
             },
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column {
-                    Text(state.activePeriodLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        text = formatMoney(activeTotal, state.primaryCurrency, state.privacyMode),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (prevExp > 0L && drilledParentId == null && groupMode == 0) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("vs past period", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            text = "${if (expPct >= 0) "+" else ""}$expPct%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (expPct <= 0) WalletIncomeGreen else WalletExpenseRed,
-                        )
-                    }
-                }
+            BigAmount(formatMoney(total, state.primaryCurrency, state.privacyMode))
+            if (openCategoryId == null && !byLabel && previous > 0L) {
+                ChangeSentence(total - previous, state, moreIsGood = false)
             }
-
-            Spacer(Modifier.height(10.dp))
-            WalletSegmentedToggle(
-                options = listOf("Categories", "Labels"),
-                selectedIndex = groupMode,
-                onSelect = {
-                    groupMode = it
-                    drilledParentId = null
-                    drilledUncategorized = false
-                    selectedSliceId = null
-                },
-            )
-
-            if (activeItems.isEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text("No spending recorded in this period.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Spacer(Modifier.height(10.dp))
-
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    SpendingDonutChart(
-                        items = activeItems,
-                        totalCents = activeTotal,
-                        currency = state.primaryCurrency,
-                        privacyMode = state.privacyMode,
-                        size = 176.dp,
-                        strokeWidth = 28.dp,
-                        selectedCategoryId = selectedSliceId,
-                        centerLabel = if (drilledParent != null) drilledParent.editName else "Total",
-                        onSliceClick = { slice ->
-                            selectedSliceId = if (selectedSliceId == slice.categoryId) null else slice.categoryId
-                        },
-                        onCenterClick = {
-                            if (selectedSliceId != null) {
-                                selectedSliceId = null
-                            } else if (drilledParentId != null || drilledUncategorized) {
-                                drilledParentId = null
-                                drilledUncategorized = false
-                            }
-                        },
-                    )
-                    if (groupMode == 0 && drilledParentId == null && selectedSliceId != null) {
-                        OutlinedButton(
-                            onClick = {
-                                drilledParentId = selectedSliceId
-                                selectedSliceId = null
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .height(32.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        ) {
-                            Text("Go deeper", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                // Compact colored dot legend (tappable)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    activeItems.take(10).forEach { cat ->
-                        val c = parseHexColor(cat.colorHex)
-                        val chosen = selectedSliceId != null && selectedSliceId == cat.categoryId
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (chosen) c.copy(alpha = 0.16f) else Color.Transparent)
-                                .clickable {
-                                    if (groupMode == 0 && drilledParentId == null && chosen && cat.categoryId != null) {
-                                        drilledParentId = cat.categoryId
-                                        selectedSliceId = null
-                                    } else {
-                                        selectedSliceId = if (chosen) null else cat.categoryId
-                                    }
-                                }
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(c))
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = cat.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                color = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                if (trendBars.size >= 2) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("TREND", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-                    ColumnTrackBarChart(
-                        bars = trendBars,
-                        barColor = Color(0xFF4C8BF5),
-                        privacyMode = state.privacyMode,
-                        currency = state.primaryCurrency,
-                        chartHeight = 68.dp,
-                    )
-                }
-
-                if (matchingBookings.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("TOP 5 EXPENSES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(4.dp))
-                    val top5 = matchingBookings.take(5)
-                    top5.forEachIndexed { idx, b ->
-                        RecordRow(
-                            booking = b,
-                            splits = state.splitsByBookingId[b.id].orEmpty(),
-                            categoriesById = catById,
-                            splitLinksByUuid = splitLinksByUuid,
-                            accountsById = accountsById,
-                            privacyMode = state.privacyMode,
-                            showDate = true,
-                            onClick = { onBookingClick(b) },
-                        )
-                        if (idx < top5.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                    }
-                    TextButton(onClick = { onOpenCategoryRecords(selectedSliceId ?: drilledParentId) }) {
-                        Text("SHOW MORE", color = Color(0xFF4C8BF5), fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Card 2: The Nature of Spending (All | Must | Need | Want + stacked bars + Top Categories)
-        WalletDashboardCard(
-            title = "The Nature of Spending",
-            subtitle = "How much must I pay, need to pay, or I just want to spend?",
-        ) {
-            val natureTotal = natureFilteredCategories.sumOf { it.value.first }
-            Text(state.activePeriodLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                text = formatMoney(natureTotal, state.primaryCurrency, state.privacyMode),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-            WalletSegmentedToggle(
-                options = listOf("All", "Must", "Need", "Want"),
-                selectedIndex = natureFilter,
-                onSelect = { natureFilter = it },
-            )
-            Spacer(Modifier.height(10.dp))
-            if (natureBars.isNotEmpty()) {
-                NatureStackedBarChart(
-                    bars = natureBars,
-                    filterMode = natureFilter,
-                    privacyMode = state.privacyMode,
-                    currency = state.primaryCurrency,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    LegendSquare("Must", WalletExpenseRed)
-                    LegendSquare("Need", WalletAmber)
-                    LegendSquare("Want", WalletIncomeGreen)
-                }
-            }
-            if (natureFilteredCategories.isNotEmpty()) {
+            if (openCategoryId == null) {
                 Spacer(Modifier.height(12.dp))
-                Text("TOP CATEGORIES", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                val maxCat = natureFilteredCategories.maxOf { it.value.first }.coerceAtLeast(1L).toFloat()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    natureFilteredCategories.forEach { (name, pair) ->
-                        val (amt, bucket) = pair
-                        val c = when (bucket) {
-                            1 -> WalletExpenseRed
-                            2 -> WalletAmber
-                            else -> WalletIncomeGreen
-                        }
-                        WalletHorizontalBarRow(
-                            label = name,
-                            valueText = formatMoney(amt, state.primaryCurrency, state.privacyMode),
-                            fraction = amt / maxCat,
-                            barColor = c,
-                            barHeight = 14.dp,
-                        )
-                    }
+                WalletSegmentedToggle(
+                    options = listOf("By category", "By label"),
+                    selectedIndex = if (byLabel) 1 else 0,
+                    onSelect = { byLabel = it == 1 },
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            if (items.isEmpty()) {
+                Hint("Nothing spent in this period.")
+            } else {
+                if (!byLabel) {
+                    ShareBar(items.map { parseHexColor(it.colorHex) to it.amountCents })
+                    Spacer(Modifier.height(8.dp))
                 }
-            }
-        }
-    }
-}
-
-// =========================================================================
-// TAB 5: CREDIT (Empty placeholder for now)
-// =========================================================================
-
-@Composable
-private fun CreditTabContent() {
-    WalletDashboardCard(
-        title = "Credit",
-        subtitle = "Credit limits & debt tracking",
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CreditCard,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(36.dp),
-            )
-            Text(
-                text = "Credit analytics coming soon",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-// =========================================================================
-// TAB 6: REPORTS (Cash Flow Table | Income & Expenses Book in EUR)
-// =========================================================================
-
-@Composable
-private fun ReportsTabContent(
-    state: WalletUiState,
-    onOpenCategoryRecords: (Long?) -> Unit,
-) {
-    val catById = remember(state.categories) { state.categories.associateBy { it.id } }
-    val neutralCatIds = remember(state.categories) {
-        state.categories
-            .filter {
-                it.role == CategoryRole.NEUTRAL ||
-                    it.editName.equals("Transfer", ignoreCase = true) ||
-                    it.editName.equals("Transfer, withdraw", ignoreCase = true)
-            }
-            .map { it.id }
-            .toSet()
-    }
-    val nonTransfer = remember(state.bookings, neutralCatIds) {
-        state.bookings.filter { b ->
-            (b.categoryId == null || b.categoryId !in neutralCatIds) &&
-                !b.counterparty.startsWith("Transfer → ") &&
-                !b.counterparty.startsWith("Transfer ← ")
-        }
-    }
-    val incomeCount = nonTransfer.count { it.amountCents > 0L }
-    val expenseCount = nonTransfer.count { it.amountCents < 0L }
-    val daySpan = state.dayBalances.size.coerceAtLeast(1)
-    val incAvgDay = state.periodIncomeCents / daySpan
-    val expAvgDay = state.periodExpenseCents / daySpan
-    val incAvgRec = if (incomeCount > 0) state.periodIncomeCents / incomeCount else 0L
-    val expAvgRec = if (expenseCount > 0) state.periodExpenseCents / expenseCount else 0L
-    val net = state.periodIncomeCents - state.periodExpenseCents
-
-    // Income grouped by top-level category
-    val incomeByCat = remember(nonTransfer, catById) {
-        nonTransfer.filter { it.amountCents > 0L }
-            .groupBy { b ->
-                var cur = b.categoryId
-                val seen = HashSet<Long>()
-                while (cur != null && seen.add(cur)) {
-                    val p = catById[cur]?.parentId ?: break
-                    if (catById[p] == null) break
-                    cur = p
-                }
-                cur
-            }
-            .entries
-            .map { (cid, list) ->
-                val c = cid?.let { catById[it] }
-                Triple(cid, c?.editName?.ifBlank { c.name } ?: "Unknown Income", list.sumOf { it.amountCents })
-            }
-            .sortedByDescending { it.third }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Card 1: Cash Flow Table
-        WalletDashboardCard(
-            title = "Cash Flow Table",
-            subtitle = "Am I spending too much?",
-        ) {
-            Text(state.activePeriodLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            TableRow("Quick overview", "Income", "Expenses", isHeader = true)
-            TableRow("Count", "$incomeCount", "$expenseCount", striped = true)
-            TableRow(
-                "Average (Day)",
-                formatMoney(incAvgDay, state.primaryCurrency, state.privacyMode),
-                formatMoney(-expAvgDay, state.primaryCurrency, state.privacyMode),
-            )
-            TableRow(
-                "Average (Record)",
-                formatMoney(incAvgRec, state.primaryCurrency, state.privacyMode),
-                formatMoney(-expAvgRec, state.primaryCurrency, state.privacyMode),
-                striped = true,
-            )
-            TableRow(
-                "Total",
-                formatMoney(state.periodIncomeCents, state.primaryCurrency, state.privacyMode),
-                formatMoney(-state.periodExpenseCents, state.primaryCurrency, state.privacyMode),
-                boldValues = true,
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Cash flow", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = formatMoney(net, state.primaryCurrency, state.privacyMode, showPlus = true),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (net >= 0) WalletIncomeGreen else WalletExpenseRed,
-                )
-            }
-        }
-
-        // Card 2: Income & Expenses Book in EUR
-        WalletDashboardCard(
-            title = "Income & Expenses Book in ${state.primaryCurrency}",
-            subtitle = "Want to see where your money goes?",
-        ) {
-            Text(state.activePeriodLabel.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                text = formatMoney(net, state.primaryCurrency, state.privacyMode, showPlus = true),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(10.dp))
-
-            // Income section
-            BookSectionHeader("Income", formatMoney(state.periodIncomeCents, state.primaryCurrency, state.privacyMode), WalletIncomeGreen)
-            incomeByCat.forEach { (cid, name, amt) ->
-                val c = cid?.let { catById[it] }
-                BookCategoryRow(
-                    name = name,
-                    amountText = formatMoney(amt, state.primaryCurrency, state.privacyMode),
-                    color = parseHexColor(c?.colorHex, WalletAmber),
-                    symbol = c?.sfSymbol ?: "",
-                    onClick = { onOpenCategoryRecords(cid) },
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Expenses section
-            BookSectionHeader("Expenses", formatMoney(-state.periodExpenseCents, state.primaryCurrency, state.privacyMode), WalletExpenseRed)
-            state.spendingByCategory.forEach { cat ->
-                BookCategoryRow(
-                    name = cat.name,
-                    amountText = formatMoney(-cat.amountCents, state.primaryCurrency, state.privacyMode),
-                    color = parseHexColor(cat.colorHex, WalletTransferBlue),
-                    symbol = cat.symbol,
-                    onClick = { onOpenCategoryRecords(cat.categoryId) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TableRow(
-    col1: String,
-    col2: String,
-    col3: String,
-    isHeader: Boolean = false,
-    striped: Boolean = false,
-    boldValues: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (striped) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = col1,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-            color = if (isHeader) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1.2f),
-        )
-        Text(
-            text = col2,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (isHeader || boldValues) FontWeight.Bold else FontWeight.Medium,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = col3,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (isHeader || boldValues) FontWeight.Bold else FontWeight.Medium,
-            color = WalletExpenseRed,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun BookSectionHeader(title: String, totalText: String, color: Color) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            Text(totalText, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = color)
-        }
-    }
-}
-
-@Composable
-private fun BookCategoryRow(
-    name: String,
-    amountText: String,
-    color: Color,
-    symbol: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(color),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = categoryIcon(symbol, name),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = amountText,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-}
-
-// =========================================================================
-// TAB 7: ASSETS (Financial Assets —)
-// =========================================================================
-
-@Composable
-private fun AssetsTabContent(state: WalletUiState) {
-    val investmentAccounts = remember(state.accounts) {
-        state.accounts.filter { it.kind == AccountKind.BROKERAGE || it.kind == AccountKind.TIME_DEPOSIT }
-            .sortedByDescending { it.balanceCents }
-    }
-    val otherAccounts = remember(state.accounts) {
-        state.accounts.filter { it.kind != AccountKind.BROKERAGE && it.kind != AccountKind.TIME_DEPOSIT }
-            .sortedByDescending { it.balanceCents }
-    }
-    val totalAssets = state.accounts.filter { it.inTotal }.sumOf { it.balanceCents }.coerceAtLeast(0L)
-    val totalInvestments = investmentAccounts.filter { it.inTotal }.sumOf { it.balanceCents }.coerceAtLeast(0L)
-    val totalOther = otherAccounts.filter { it.inTotal }.sumOf { it.balanceCents }.coerceAtLeast(0L)
-    val investedPct = if (totalAssets > 0L) ((totalInvestments.toDouble() / totalAssets.toDouble()) * 100.0).toInt().coerceIn(0, 100) else 0
-    val otherPct = if (totalAssets > 0L) ((totalOther.toDouble() / totalAssets.toDouble()) * 100.0).toInt().coerceIn(0, 100) else 0
-
-    WalletDashboardCard(
-        title = "Financial Assets",
-        subtitle = "What percentage of my financial assets are invested?",
-    ) {
-        Text("TODAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            val ringColor = Color(0xFF9CCC65)
-            val trackColor = MaterialTheme.colorScheme.surfaceVariant
-            Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 14.dp.toPx()
-                    val inset = stroke / 2f
-                    val sz = Size(size.width - stroke, size.height - stroke)
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = sz,
-                        style = Stroke(width = stroke),
+                items.forEach { item ->
+                    val hasChildren = !byLabel && openCategoryId == null && item.categoryId != null &&
+                        state.categories.any { it.parentId == item.categoryId }
+                    AmountRow(
+                        name = item.name,
+                        detail = percent(item.amountCents, total),
+                        amount = formatMoney(item.amountCents, state.primaryCurrency, state.privacyMode),
+                        color = parseHexColor(item.colorHex),
+                        icon = if (byLabel) null else categoryIcon(item.symbol, item.name),
+                        onClick = when {
+                            hasChildren -> ({ openCategoryId = item.categoryId })
+                            byLabel || item.categoryId == null -> null
+                            else -> ({ onOpenCategoryRecords(item.categoryId) })
+                        },
                     )
-                    if (investedPct > 0) {
-                        drawArc(
-                            color = ringColor,
-                            startAngle = -90f,
-                            sweepAngle = (investedPct / 100f) * 360f,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = sz,
-                            style = Stroke(width = stroke, cap = StrokeCap.Butt),
-                        )
+                }
+                if (openCategoryId != null) {
+                    TextButton(onClick = { onOpenCategoryRecords(openCategoryId) }) { Text("See all records") }
+                }
+            }
+        }
+
+        val months = remember(expenses, openCategoryId, catById) {
+            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId!!) }
+                .groupBy { it.bookingDate.take(7) }.entries.sortedBy { it.key }
+                .map { (month, list) -> monthLabel(month) to list.sumOf { abs(it.amountCents) } }
+        }
+        if (months.size > 2) {
+            WalletDashboardCard(title = "Month by month") {
+                ColumnTrackBarChart(
+                    bars = months, barColor = WalletEmerald, privacyMode = state.privacyMode,
+                    currency = state.primaryCurrency, chartHeight = 96.dp,
+                )
+            }
+        }
+
+        if (openCategoryId == null && state.spendingNature.totalCents > 0L) NeedsAndWantsCard(state)
+
+        val biggest = remember(expenses, openCategoryId, catById) {
+            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId!!) }.sortedBy { it.amountCents }.take(5)
+        }
+        if (biggest.isNotEmpty()) {
+            WalletDashboardCard(title = "Biggest expenses") {
+                val accountsById = remember(state.accounts) { state.accounts.associateBy { it.id } }
+                biggest.forEachIndexed { idx, b ->
+                    RecordRow(
+                        booking = b,
+                        splits = state.splitsByBookingId[b.id].orEmpty(),
+                        categoriesById = catById,
+                        splitLinksByUuid = splitLinks,
+                        accountsById = accountsById,
+                        privacyMode = state.privacyMode,
+                        showDate = true,
+                        onClick = { onBookingClick(b) },
+                    )
+                    if (idx < biggest.lastIndex) {
+                        HorizontalDivider(modifier = Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
-                Text("$investedPct%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ringColor)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column {
-                    Text("Total financial assets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(totalAssets, state.primaryCurrency, state.privacyMode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                Column {
-                    Text("Investments", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMoney(totalInvestments, state.primaryCurrency, state.privacyMode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        AssetGroupRow("INVESTMENTS", formatMoney(totalInvestments, state.primaryCurrency, state.privacyMode), "$investedPct%", WalletIncomeGreen, isHeader = true)
-        investmentAccounts.forEach { acc ->
-            val pct = if (totalAssets > 0L) ((acc.balanceCents.toDouble() / totalAssets.toDouble()) * 100.0).toInt() else 0
-            AssetGroupRow(
-                label = acc.name,
-                amountText = formatMoney(acc.balanceCents, acc.currency, state.privacyMode),
-                badgeText = "$pct%",
-                badgeColor = if (pct > 0) WalletIncomeGreen else MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-        AssetGroupRow("OTHER FINANCIAL ASSETS", formatMoney(totalOther, state.primaryCurrency, state.privacyMode), "$otherPct%", WalletIncomeGreen, isHeader = true)
-        otherAccounts.forEach { acc ->
-            val pct = if (totalAssets > 0L) ((acc.balanceCents.toDouble() / totalAssets.toDouble()) * 100.0).toInt() else 0
-            AssetGroupRow(
-                label = acc.name,
-                amountText = formatMoney(acc.balanceCents, acc.currency, state.privacyMode),
-                badgeText = "$pct%",
-                badgeColor = when {
-                    acc.balanceCents < 0L -> WalletExpenseRed
-                    pct > 0 -> WalletIncomeGreen
-                    else -> MaterialTheme.colorScheme.surfaceVariant
-                },
-            )
         }
     }
 }
 
 @Composable
-private fun AssetGroupRow(
-    label: String,
-    amountText: String,
-    badgeText: String,
-    badgeColor: Color,
-    isHeader: Boolean = false,
+private fun NeedsAndWantsCard(state: WalletUiState) {
+    val split = state.spendingNature
+    WalletDashboardCard(title = "Essentials and extras", subtitle = "Estimated from your categories") {
+        val rows = listOf(
+            Triple("Essentials", split.needsCents, WalletTransferBlue),
+            Triple("Extras", split.wantsCents, WalletAmber),
+            Triple("Put aside", split.savingsCents, WalletEmerald),
+        ).filter { it.second > 0L }
+        ShareBar(rows.map { it.third to it.second })
+        Spacer(Modifier.height(8.dp))
+        rows.forEach { (name, cents, color) ->
+            AmountRow(name, percent(cents, split.totalCents), formatMoney(cents, state.primaryCurrency, state.privacyMode), color)
+        }
+    }
+}
+
+private fun spendingByLabel(state: WalletUiState, expenses: List<Booking>): List<CategorySpending> {
+    val tagById = (state.tags + state.archivedTags).associateBy { it.id }
+    val total = expenses.sumOf { -it.amountCents }.coerceAtLeast(1L)
+    return expenses.flatMap { b -> (b.tags.map { it.id as Long? }.ifEmpty { listOf(null) }).map { it to b } }
+        .groupBy({ it.first }, { it.second })
+        .map { (id, list) ->
+            val tag = id?.let { tagById[it] }
+            val cents = list.sumOf { -it.amountCents }
+            CategorySpending(id, tag?.name ?: "No label", tag?.colorHex?.ifBlank { null } ?: "#8B8F94", "", cents, cents.toFloat() / total)
+        }
+        .sortedByDescending { it.amountCents }
+}
+
+// ---- In & out -----------------------------------------------------------------------------------
+
+@Composable
+private fun InAndOutTab(state: WalletUiState, onOpenCategoryRecords: (Long?) -> Unit) {
+    val income = state.periodIncomeCents
+    val spent = state.periodExpenseCents
+    val left = income - spent
+    var addUp by remember { mutableIntStateOf(0) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WalletDashboardCard(title = if (left >= 0L) "Left over" else "Overspent", subtitle = state.activePeriodLabel) {
+            BigAmount(formatMoney(abs(left), state.primaryCurrency, state.privacyMode), if (left >= 0L) WalletIncomeGreen else WalletExpenseRed)
+            if (income > 0L) {
+                Hint(if (left >= 0L) "You kept ${percent(left, income)} of your income." else "You spent ${percent(-left, income)} more than you earned.")
+            }
+            Spacer(Modifier.height(12.dp))
+            InOutBars(state)
+            if (state.dayBalances.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                Hint("On average ${formatMoney(spent / state.dayBalances.size, state.primaryCurrency, state.privacyMode)} spent per day.")
+            }
+        }
+        PeriodComparisonCard(state)
+        if (state.cashflow.size > 1) {
+            WalletDashboardCard(title = "Month by month") {
+                WalletSegmentedToggle(options = listOf("Each month", "Added up"), selectedIndex = addUp, onSelect = { addUp = it })
+                Spacer(Modifier.height(12.dp))
+                CashFlowTrendChart(
+                    periods = state.cashflow, cumulative = addUp == 1, privacyMode = state.privacyMode,
+                    currency = state.primaryCurrency, chartHeight = 168.dp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (addUp == 0) {
+                        LegendDot("In", WalletIncomeGreen)
+                        LegendDot("Out", WalletExpenseRed)
+                    }
+                    LegendDot("Left over", MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
+
+        val catById = remember(state.categories) { state.categories.associateBy { it.id } }
+        val sources = remember(state.bookings, catById) {
+            withoutTransfers(state).filter { it.amountCents > 0L }
+                .groupBy { it.categoryId }
+                .map { (id, list) -> id?.let { catById[it] } to list.sumOf { it.amountCents } }
+                .sortedByDescending { it.second }
+        }
+        if (sources.isNotEmpty()) {
+            WalletDashboardCard(title = "Income sources") {
+                sources.forEach { (category: Category?, cents) ->
+                    val name = category?.editName ?: "Uncategorized"
+                    AmountRow(
+                        name = name,
+                        detail = percent(cents, sources.sumOf { it.second }),
+                        amount = formatMoney(cents, state.primaryCurrency, state.privacyMode),
+                        color = parseHexColor(category?.colorHex, Color(0xFF8B8F94)),
+                        icon = categoryIcon(category?.sfSymbol, name),
+                        onClick = category?.let { { onOpenCategoryRecords(it.id) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Income and spending of the period as two bars on the same scale. */
+@Composable
+internal fun InOutBars(state: WalletUiState) {
+    val max = maxOf(state.periodIncomeCents, state.periodExpenseCents, 1L)
+    listOf(
+        Triple("In", state.periodIncomeCents, WalletIncomeGreen),
+        Triple("Out", state.periodExpenseCents, WalletExpenseRed),
+    ).forEach { (label, cents, color) ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(36.dp))
+            Box(
+                Modifier.weight(1f).height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Box(Modifier.fillMaxWidth(cents.toFloat() / max).fillMaxHeight().clip(CircleShape).background(color))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                formatMoney(cents, state.primaryCurrency, state.privacyMode),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+// ---- Net worth ----------------------------------------------------------------------------------
+
+@Composable
+private fun NetWorthTab(state: WalletUiState) {
+    // Same rule as the total: accounts the user excluded don't count here either
+    val shown = state.accounts.filter { state.selectedAccountIds.isEmpty() || it.id in state.selectedAccountIds }
+    val counted = shown.filter { it.inTotal }
+    val owned = counted.filter { it.balanceCents > 0L }
+    val owed = counted.filter { it.balanceCents < 0L }.sortedBy { it.balanceCents }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        WalletDashboardCard(title = "Net worth", subtitle = state.activePeriodLabel) { NetWorthTrend(state, 176) }
+
+        if (owned.isNotEmpty()) {
+            val total = owned.sumOf { it.balanceCents }
+            WalletDashboardCard(title = "What you own", trailing = { CardTotal(total, state) }) {
+                val groups = owned.groupBy { groupName(it.kind) }.entries.sortedByDescending { g -> g.value.sumOf { it.balanceCents } }
+                ShareBar(groups.map { groupColor(it.key) to it.value.sumOf { a -> a.balanceCents } })
+                groups.forEach { (group, accounts) ->
+                    val sum = accounts.sumOf { it.balanceCents }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LegendDot(group, groupColor(group))
+                        Spacer(Modifier.weight(1f))
+                        Text(percent(sum, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    accounts.sortedByDescending { it.balanceCents }.forEach { AccountAmountRow(it, state) }
+                }
+            }
+        }
+        if (owed.isNotEmpty()) {
+            WalletDashboardCard(title = "What you owe", trailing = { CardTotal(owed.sumOf { it.balanceCents }, state) }) {
+                owed.forEach { AccountAmountRow(it, state) }
+            }
+        }
+        val left = shown.size - counted.size
+        if (left > 0) Hint(if (left == 1) "1 account isn't counted in your total." else "$left accounts aren't counted in your total.")
+    }
+}
+
+/** Current total, its change over the period and the curve. */
+@Composable
+internal fun NetWorthTrend(state: WalletUiState, chartHeight: Int) {
+    val days = remember(state.dayBalances) { state.dayBalances.sortedBy { it.date } }
+    val end = days.lastOrNull()?.balanceCents ?: state.totalBalanceCents
+    BigAmount(formatMoney(end, state.primaryCurrency, state.privacyMode))
+    if (days.size > 1) {
+        val change = end - days.first().balanceCents
+        Text(
+            text = "${formatMoney(change, state.primaryCurrency, state.privacyMode, showPlus = true)} in this period",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (change >= 0L) WalletIncomeGreen else WalletExpenseRed,
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    BalanceTrendChart(
+        points = state.dayBalances, privacyMode = state.privacyMode, currency = state.primaryCurrency,
+        lineColor = WalletEmerald, chartHeight = chartHeight.dp,
+    )
+}
+
+@Composable
+private fun AccountAmountRow(account: Account, state: WalletUiState) {
+    AmountRow(
+        name = account.name,
+        detail = "",
+        amount = formatMoney(account.balanceCents, account.currency, state.privacyMode),
+        color = accountTileColor(account, state.accounts.indexOf(account).coerceAtLeast(0)),
+        icon = accountKindIcon(account.kind),
+    )
+}
+
+private fun groupName(kind: AccountKind) = when (kind) {
+    AccountKind.BROKERAGE, AccountKind.TIME_DEPOSIT -> "Invested"
+    AccountKind.SAVINGS, AccountKind.BUILDING_SAVINGS -> "Savings"
+    else -> "Everyday money"
+}
+
+private fun groupColor(group: String) = when (group) {
+    "Invested" -> WalletTransferBlue
+    "Savings" -> WalletEmerald
+    else -> WalletAmber
+}
+
+// ---- Shared parts -------------------------------------------------------------------------------
+
+private fun withoutTransfers(state: WalletUiState): List<Booking> {
+    val neutral = state.categories.filter { it.effectiveRole == CategoryRole.NEUTRAL }.map { it.id }.toSet()
+    return state.bookings.filter {
+        it.categoryId !in neutral && !it.counterparty.startsWith("Transfer → ") && !it.counterparty.startsWith("Transfer ← ")
+    }
+}
+
+internal fun percent(part: Long, whole: Long): String {
+    if (whole <= 0L) return "0 %"
+    val value = part * 100.0 / whole
+    return if (part > 0L && value < 1.0) "< 1 %" else "${kotlin.math.round(value).toInt()} %"
+}
+
+private fun monthLabel(yearMonth: String): String =
+    yearMonth.takeLast(2).toIntOrNull()?.takeIf { it in 1..12 }?.let { "${Month(it).shortName} ${yearMonth.take(4)}" } ?: yearMonth
+
+@Composable
+internal fun BigAmount(text: String, color: Color = MaterialTheme.colorScheme.onSurface) =
+    Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = color)
+
+@Composable
+private fun CardTotal(cents: Long, state: WalletUiState) =
+    Text(formatMoney(cents, state.primaryCurrency, state.privacyMode), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+@Composable
+internal fun Hint(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun ChangeSentence(change: Long, state: WalletUiState, moreIsGood: Boolean) {
+    val amount = formatMoney(abs(change), state.primaryCurrency, state.privacyMode)
+    Text(
+        text = when {
+            change == 0L -> "Same as the period before"
+            change > 0L -> "$amount more than the period before"
+            else -> "$amount less than the period before"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = when {
+            change == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+            (change > 0L) == moreIsGood -> WalletIncomeGreen
+            else -> WalletExpenseRed
+        },
+    )
+}
+
+/** One bar split by share. */
+@Composable
+internal fun ShareBar(parts: List<Pair<Color, Long>>) {
+    val total = parts.sumOf { it.second }.coerceAtLeast(1L).toFloat()
+    Row(
+        modifier = Modifier.fillMaxWidth().height(12.dp).clip(CircleShape),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        parts.filter { it.second > 0L }.forEach { (color, cents) ->
+            Box(Modifier.weight((cents / total).coerceAtLeast(0.008f)).fillMaxHeight().background(color))
+        }
+    }
+}
+
+@Composable
+internal fun AmountRow(
+    name: String,
+    detail: String,
+    amount: String,
+    color: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isHeader) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else Color.Transparent)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            style = if (isHeader) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = amountText,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.width(10.dp))
-        Surface(
-            shape = RoundedCornerShape(4.dp),
-            color = badgeColor,
-            modifier = Modifier.width(52.dp),
-        ) {
-            Text(
-                text = badgeText,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = if (badgeColor == MaterialTheme.colorScheme.surfaceVariant) MaterialTheme.colorScheme.onSurfaceVariant else Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 3.dp),
+        if (icon != null) {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            if (detail.isNotEmpty()) {
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (onClick != null) {
+            Icon(
+                Icons.Rounded.ChevronRight, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(18.dp),
             )
         }
-    }
-    if (!isHeader) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     }
 }
 
 @Composable
-private fun LegendSquare(label: String, color: Color) {
+private fun LegendDot(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(color),
-        )
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

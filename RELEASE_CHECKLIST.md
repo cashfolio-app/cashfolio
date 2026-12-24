@@ -83,7 +83,7 @@ Run from `android/` (using JDK 21 if your system default is JDK 25+):
   - Application ID: `de.cashfolio.app`
   - **App Icon**: `512 × 512` PNG (32-bit, with alpha, max 1 MB)
   - **Feature Graphic**: `1024 × 500` PNG or JPEG (no transparency)
-  - **Phone Screenshots**: At least 2 (recommended 6–8) showcasing Dashboard, Accounts, 7-Tab Statistics, Budgets, ETF/Stock Portfolio, Bank Sync, and Vault Lock
+  - **Phone Screenshots**: At least 2 (recommended 6–8) showcasing Dashboard, Accounts, Statistics, Budgets, ETF/Stock Portfolio, Bank Sync, and Vault Lock
   - Short description (≤ 80 chars) & Full description highlighting local-first AES-256 privacy, FinTS 3.0 / PSD2 sync, Portfolio tracking, and BudgetBakers migration
 - [ ] **Privacy Policy URL**:
   - Host [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) via GitHub Pages (or raw/rendered public URL) and enter the URL under **App content → Privacy policy**.

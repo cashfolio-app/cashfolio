@@ -69,8 +69,8 @@ data class BudgetAnalysisSnapshot(
 
 object BudgetAnalytics {
 
-    private val shortDateFmt = DatePattern("MMM d")
-    private val shortDateYearFmt = DatePattern("MMM d, yyyy")
+    private val shortDateFmt = DatePattern("d MMM")
+    private val shortDateYearFmt = DatePattern("d MMM yyyy")
     private val barDayFmt = DatePattern("d MMM")
 
     private val LabelPalette = listOf(
@@ -118,18 +118,18 @@ object BudgetAnalytics {
     ): String {
         if (period == BudgetPeriod.YEARLY) {
             return if (periodOffset == 0 && today < end) {
-                "${start.format(shortDateFmt)} — Today"
+                "${start.format(shortDateFmt)} – Today"
             } else {
                 "${start.year}"
             }
         }
         if (periodOffset == 0 && !today.isBefore(start) && today.isBefore(end)) {
-            return "${start.format(shortDateFmt)} — Today"
+            return "${start.format(shortDateFmt)} – Today"
         }
         return when {
-            start.year != end.year -> "${start.format(shortDateYearFmt)} — ${end.format(shortDateYearFmt)}"
-            start.year != today.year -> "${start.format(shortDateFmt)} — ${end.format(shortDateYearFmt)}"
-            else -> "${start.format(shortDateFmt)} — ${end.format(shortDateFmt)}"
+            start.year != end.year -> "${start.format(shortDateYearFmt)} – ${end.format(shortDateYearFmt)}"
+            start.year != today.year -> "${start.format(shortDateFmt)} – ${end.format(shortDateYearFmt)}"
+            else -> "${start.format(shortDateFmt)} – ${end.format(shortDateFmt)}"
         }
     }
 

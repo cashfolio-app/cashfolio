@@ -129,7 +129,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     val opened = vaultManager.openVault(mode)
                     vault = opened
                     vaultManager.activeMode = mode
-                    runCatching { WalletCategoryCatalog.reconcileImportedCategories(opened) }
+                    runCatching { CsvImport.reconcileImportedCategories(opened) }
                     runCatching { reconcileTransferPairs(opened, force = false) }
                 }
                 refreshLocked()
@@ -1313,11 +1313,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     private fun findOrCreateEtfTradesCategoryId(v: Vault): Long? {
         val cats = v.listCategories(null, null)
         val investParent = cats.firstOrNull {
-            it.parentId == null && (it.editName.equals("Investments", ignoreCase = true) || it.name.equals("Investments", ignoreCase = true))
+            it.parentId == null && (it.role == CategoryRole.INVESTMENT || it.editName.equals("Investments", ignoreCase = true))
         }
         val parentId = investParent?.id ?: runCatching {
             v.createCategory(
-                name = "Investments",
+                name = "Savings & investing",
                 parentId = null,
                 colorHex = "#E91E63",
                 sfSymbol = "chart.line.uptrend.xyaxis",
@@ -1612,7 +1612,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         runCatching {
             vaultMutex.withLock {
                 val v = vault ?: error("Vault not open")
-                val processed = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(bytes, fileName)
+                val processed = CsvImport.preprocessWalletCsvIfApplicable(bytes, fileName)
                 v.previewMoneymoneyImport(processed, fileName, targetAccountId)
             }
         }
@@ -1629,7 +1629,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             try {
                 val summary = vaultMutex.withLock {
                     val v = vault ?: error("Vault not open")
-                    val multiByAccount = WalletCategoryCatalog.splitWalletCsvByAccount(bytes, fileName)
+                    val multiByAccount = CsvImport.splitWalletCsvByAccount(bytes, fileName)
                     if (multiByAccount != null && targetAccountId == null) {
                         var totalImported = 0
                         var totalDupes = 0
@@ -1638,7 +1638,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             val existingId = v.listAccounts()
                                 .firstOrNull { it.name.equals(accName, ignoreCase = true) }
                                 ?.id
-                            val processedBytes = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(accBytes, "$accName.csv")
+                            val processedBytes = CsvImport.preprocessWalletCsvIfApplicable(accBytes, "$accName.csv")
                             val imported = v.importMoneymoneyData(
                                 data = processedBytes,
                                 fileName = "$accName.csv",
@@ -1650,7 +1650,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             totalDupes += imported.duplicates.toInt()
                             if (imported.accountCreated) accountsCreated++
                         }
-                        runCatching { WalletCategoryCatalog.reconcileImportedCategories(v) }
+                        runCatching { CsvImport.reconcileImportedCategories(v) }
                         runCatching { reconcileTransferPairs(v, force = true) }
                         runCatching { autoCategorizeUncategorizedLocked(v) }
                         runCatching { v.setSetting(KEY_ONBOARDING_DISMISSED, "1") }
@@ -1665,7 +1665,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         } else {
                             bytes
                         }
-                        val processedBytes = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(effectiveBytes, fileName)
+                        val processedBytes = CsvImport.preprocessWalletCsvIfApplicable(effectiveBytes, fileName)
                         val imported = v.importMoneymoneyData(
                             data = processedBytes,
                             fileName = fileName,
@@ -1673,7 +1673,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             preserveCategories = true,
                             preserveNotes = true,
                         )
-                        runCatching { WalletCategoryCatalog.reconcileImportedCategories(v) }
+                        runCatching { CsvImport.reconcileImportedCategories(v) }
                         runCatching { reconcileTransferPairs(v, force = true) }
                         runCatching { autoCategorizeUncategorizedLocked(v) }
                         if (targetAccountId == null && !customAccountName.isNullOrBlank()) {
@@ -1761,11 +1761,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         // Parents first, then children
                         val orderedBbCats = bbCategories.sortedBy { if (it.parentId == null) 0 else 1 }
                         for (cat in orderedBbCats) {
-                            if (!cat.isCustom && localByName.containsKey(cat.name.lowercase())) continue
+                            // A category of ours covers it; the import creates it if the user removed it
+                            if (!cat.isCustom && CategoryCatalog.forImportedName(cat.name, false) != null) continue
                             if (localByName.containsKey(cat.name.lowercase())) continue
                             val parentLocalId = cat.parentId?.let { pid ->
-                                val parentName = bbCatById[pid]?.name?.lowercase()
-                                parentName?.let { localByName[it]?.id }
+                                bbCatById[pid]?.let { CategoryCatalog.findLocal(localCats, it.name, false)?.id }
                             }
                             val color = cat.colorHex ?: parentLocalId?.let { pid ->
                                 localCats.firstOrNull { it.id == pid }?.colorHex
@@ -1844,7 +1844,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         if (accRecords.isNotEmpty()) {
                             val csvBytes = BudgetBakersApiImporter.recordsToWalletCsv(acc.name, accRecords)
                             val safeName = "${acc.name.replace(Regex("[^A-Za-z0-9._-]+"), "_")}.csv"
-                            val processed = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csvBytes, safeName)
+                            val processed = CsvImport.preprocessWalletCsvIfApplicable(csvBytes, safeName)
                             val res = v.importMoneymoneyData(
                                 data = processed,
                                 fileName = safeName,
@@ -1876,17 +1876,18 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     }
 
                     report("Reconciling categories & transfers…")
-                    runCatching { WalletCategoryCatalog.reconcileImportedCategories(v) }
+                    runCatching { CsvImport.reconcileImportedCategories(v) }
                     runCatching { reconcileTransferPairs(v, force = true) }
                     runCatching { autoCategorizeUncategorizedLocked(v) }
 
                     // 4. Map bbCategoryId -> localCategoryId and upsert budgets
                     if (bbBudgets.isNotEmpty()) {
-                        val finalLocalCatsByName = v.listCategories(null, null)
-                            .associateBy { it.editName.ifBlank { it.name }.lowercase() }
+                        val localCats = v.listCategories(null, null)
+                        val bbNames = bbCategories.associate { it.id to it.name }
                         val bbCatIdToLocalId = mutableMapOf<String, Long>()
                         for (cat in bbCategories) {
-                            finalLocalCatsByName[cat.name.lowercase()]?.let { local ->
+                            val isIncome = bbNames[cat.parentId].equals("Income", ignoreCase = true)
+                            CategoryCatalog.findLocal(localCats, cat.name, isIncome)?.let { local ->
                                 bbCatIdToLocalId[cat.id] = local.id
                             }
                         }
@@ -2754,7 +2755,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             try {
                 val moved = vaultMutex.withLock {
                     val v = vault ?: return@withLock 0
-                    WalletCategoryCatalog.reconcileImportedCategories(v)
+                    CsvImport.reconcileImportedCategories(v)
                 }
                 _uiState.update {
                     it.copy(
@@ -3710,7 +3711,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     vaultMutex.withLock {
                         val v = vault ?: error("Vault not open")
                         v.restoreBackup(temp, password)
-                        runCatching { WalletCategoryCatalog.seedInto(v) }
+                        runCatching { CategoryCatalog.prepare(v) }
                     }
                     Unit
                 } finally {
@@ -4048,7 +4049,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
 
                 // Nature of Spending (Needs / Wants / Savings — split-aware, excluding neutral transfers)
                 val nonTransferCurrent = effectiveNonTransferCurrent
-                val spendingNature = computeSpendingNature(nonTransferCurrent)
+                val spendingNature = computeSpendingNature(nonTransferCurrent, categories)
 
                 // Period-to-Period Comparison (current period vs previous equal-length period)
                 val periodDays = when (effectiveRange) {
@@ -4560,30 +4561,26 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             return start to end
         }
 
-        private fun computeSpendingNature(bookings: List<Booking>): SpendingNatureSummary {
+        private val ESSENTIALS = listOf(
+            "home", "wohn", "miete", "rent", "groceries", "lebensmittel", "supermarkt", "drugstore", "drogerie",
+            "getting around", "mobil", "transport", "bus & train", "fuel", "tanken",
+            "bills & fees", "phone", "internet", "energie", "strom", "insurance", "versicher", "tax", "steuer", "loan", "kredit", "darlehen",
+            "health", "doctor", "gesund", "children", "kinder", "education", "bildung", "child support",
+        )
+
+        private fun computeSpendingNature(bookings: List<Booking>, categories: List<Category>): SpendingNatureSummary {
+            val roles = categories.associate { it.id to it.effectiveRole }
             var needs = 0L
             var wants = 0L
             var savings = 0L
             for (b in bookings) {
                 if (b.amountCents >= 0L) continue
-                val amt = abs(b.amountCents)
-                val cat = (b.categoryPath.ifBlank { b.categoryName }).lowercase()
+                val amount = abs(b.amountCents)
+                val name = b.categoryPath.ifBlank { b.categoryName }.lowercase()
                 when {
-                    cat.contains("invest") || cat.contains("spar") || cat.contains("saving") || cat.contains("anlag") -> {
-                        savings += amt
-                    }
-                    cat.contains("housing") || cat.contains("wohn") || cat.contains("miete") || cat.contains("rent") ||
-                        cat.contains("grocer") || cat.contains("lebensmittel") || cat.contains("transport") ||
-                        cat.contains("vehicle") || cat.contains("mobil") || cat.contains("fuel") ||
-                        cat.contains("communication") || cat.contains("internet") || cat.contains("phone") ||
-                        cat.contains("strom") || cat.contains("energy") || cat.contains("utilit") ||
-                        cat.contains("financial") || cat.contains("insur") || cat.contains("versicher") ||
-                        cat.contains("tax") || cat.contains("health") || cat.contains("doctor") || cat.contains("gesund") -> {
-                        needs += amt
-                    }
-                    else -> {
-                        wants += amt
-                    }
+                    roles[b.categoryId] == CategoryRole.INVESTMENT || listOf("invest", "spar", "saving").any { it in name } -> savings += amount
+                    ESSENTIALS.any { it in name } -> needs += amount
+                    else -> wants += amount
                 }
             }
             return SpendingNatureSummary(needsCents = needs, wantsCents = wants, savingsCents = savings)

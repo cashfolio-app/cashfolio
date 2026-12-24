@@ -1,7 +1,7 @@
 package de.girocrab.wallet.security
 
 import de.girocrab.wallet.core.Vault
-import de.girocrab.wallet.model.WalletCategoryCatalog
+import de.girocrab.wallet.model.CategoryCatalog
 import de.girocrab.wallet.platform.AppPlatform
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -64,8 +64,8 @@ class WalletVaultManager(private val platform: AppPlatform) {
             key.fill(0)
         }
         if (isNew && mode == VaultMode.DEMO) opened.seedDemoData()
-        // Always ensure the default categories + subcategories exist (idempotent)
-        runCatching { WalletCategoryCatalog.seedInto(opened) }
+        // The demo data brings its own categories
+        if (mode == VaultMode.PERSONAL) runCatching { CategoryCatalog.prepare(opened) }
         sharedVault = opened
         sharedMode = mode
         return opened

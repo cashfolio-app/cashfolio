@@ -1,9 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import de.girocrab.wallet.platform.privacyScreenSubtitle
-import de.girocrab.wallet.platform.privacyScreenTitle
-import de.girocrab.wallet.platform.rememberFileSaver
-import de.girocrab.wallet.platform.rememberFilePicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,17 +30,14 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -64,7 +57,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import de.girocrab.wallet.ui.components.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -93,7 +85,6 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.core.Category
-import de.girocrab.wallet.core.CategoryBudgetStatus
 import de.girocrab.wallet.core.MoneyMoneyImportPreview
 import de.girocrab.wallet.core.RecurrenceInterval
 import de.girocrab.wallet.core.Tag
@@ -101,19 +92,26 @@ import de.girocrab.wallet.core.TransactionSplit
 import de.girocrab.wallet.core.TransactionSplitInput
 import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.model.BudgetPeriod
+import de.girocrab.wallet.model.RecordType
 import de.girocrab.wallet.model.SplitTransferLink
 import de.girocrab.wallet.model.SplitTransferSpec
 import de.girocrab.wallet.model.TransferLink
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.privacyScreenSubtitle
+import de.girocrab.wallet.platform.privacyScreenTitle
+import de.girocrab.wallet.platform.rememberFilePicker
+import de.girocrab.wallet.platform.rememberFileSaver
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
-import de.girocrab.wallet.security.WalletVaultManager
+import de.girocrab.wallet.ui.components.Switch
+import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindLabel
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatMoney
+import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.components.parseHexColor
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
@@ -121,10 +119,7 @@ import de.girocrab.wallet.ui.theme.WalletIncomeGreen
 import de.girocrab.wallet.ui.theme.WalletTransferBlue
 import kotlin.math.abs
 import kotlin.math.roundToLong
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 
@@ -194,7 +189,7 @@ fun RecordDetailSheet(
     var markAsTransfer by remember(booking.id, isSavedTransfer) { mutableStateOf(isSavedTransfer) }
     val otherLegId = transferLink?.let { if (it.outAccountId == booking.accountId) it.inAccountId else it.outAccountId }
     // A created manual counterpart has to be deleted first, so it is never left behind or removed unasked
-    val canSwitchTransfer = !isManualAccount && linkedTrade == null && otherLegId !in manualAccountIds
+    val canSwitchTransfer = linkedTrade == null && (!isSavedTransfer || !isManualAccount) && otherLegId !in manualAccountIds
     val isTransfer = if (canSwitchTransfer) markAsTransfer else isSavedTransfer
     val initialFromId = remember(booking.id, transferLink, allAccounts) {
         when {
@@ -233,13 +228,16 @@ fun RecordDetailSheet(
     var purposeText by remember(booking.id) { mutableStateOf(booking.purpose) }
     var noteText by remember(booking.id) { mutableStateOf(booking.note) }
     var selectedTagIds by remember(booking.id) { mutableStateOf(booking.tags.map { it.id }.toSet()) }
-    var checked by remember(booking.id) { mutableStateOf(booking.checked) }
+    // Saving confirms the record; the list is the place to undo that
+    val checked = true
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showNewTagInput by remember { mutableStateOf(false) }
     var newTagName by remember { mutableStateOf("") }
     var showRecurringMenu by remember { mutableStateOf(false) }
+    var showMore by remember(booking.id) { mutableStateOf(false) }
+    var showAllLabels by remember(booking.id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     // Split transaction editor
@@ -281,130 +279,181 @@ fun RecordDetailSheet(
     }
     val headerColor = when {
         isTransfer -> WalletTransferBlue
-        signedAmountCents < 0L -> WalletExpenseRed
+        signedAmountCents < 0L -> MaterialTheme.colorScheme.onSurface
         else -> WalletIncomeGreen
     }
-    val headerChipColors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-        labelColor = Color.White,
-        disabledLabelColor = Color.White.copy(alpha = 0.5f),
-    )
     val chosenCategory = categories.firstOrNull { it.id == selectedCategoryId }
     val transferHasManual = (transferFromId in manualAccountIds) || (transferToId in manualAccountIds)
+
+    val setType = { type: RecordType ->
+        markAsTransfer = type == RecordType.TRANSFER
+        if (isManualAccount && type != RecordType.TRANSFER) isExpense = type == RecordType.EXPENSE
+        if (type == RecordType.TRANSFER) {
+            splitsExpanded = false
+        } else if (chosenCategory?.role == de.girocrab.wallet.core.CategoryRole.NEUTRAL) {
+            selectedCategoryId = null
+        }
+    }
+    val canSave = if (isTransfer && !splitsExpanded) {
+                            transferFromId != transferToId &&
+                                (!isManualAccount || (transferFromId != 0L && transferToId != 0L && transferHasManual)) &&
+                                (absAmountCents > 0L || abs(booking.amountCents) > 0L)
+                        } else if (splitsExpanded) {
+                            val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
+                            splitParts.size >= 2 &&
+                                splitParts.all { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() > 0L } &&
+                                allocated == abs(signedAmountCents)
+                        } else {
+                            !isManualAccount || absAmountCents > 0L
+                        }
+    val save = save@{
+                            if (isTradeLocked) {
+                                onSaveFull(
+                                    booking.amountCents,
+                                    booking.bookingDate.take(10),
+                                    selectedCategoryId,
+                                    booking.counterparty,
+                                    booking.purpose,
+                                    noteText,
+                                    selectedTagIds.toList(),
+                                    checked,
+                                    null,
+                                    emptyList(),
+                                )
+                                onDismiss()
+                                return@save
+                            }
+                            val sign = if (signedAmountCents < 0L) -1L else 1L
+                            val finalSplitTransfers = mutableListOf<SplitTransferSpec>()
+                            val finalSplits = if (splitsExpanded && splitParts.size >= 2) {
+                                splitParts.mapIndexed { idx, p ->
+                                    val cents = ((p.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() * sign
+                                    val tAccId = p.transferAccountId
+                                    if (tAccId != null) {
+                                        finalSplitTransfers.add(
+                                            SplitTransferSpec(
+                                                partIndex = idx,
+                                                targetAccountId = tAccId,
+                                                signedPartCents = cents,
+                                                note = p.note,
+                                            ),
+                                        )
+                                        TransactionSplitInput(
+                                            uuid = p.uuid,
+                                            categoryId = null,
+                                            amountCents = cents,
+                                            note = p.note,
+                                        )
+                                    } else {
+                                        TransactionSplitInput(
+                                            uuid = p.uuid,
+                                            categoryId = p.categoryId,
+                                            amountCents = cents,
+                                            note = p.note,
+                                        )
+                                    }
+                                }
+                            } else if (booking.splitCount > 0u && !splitsExpanded) {
+                                emptyList()
+                            } else {
+                                null
+                            }
+                            if (isTransfer && !splitsExpanded && (allAccounts.size >= 2 || !isManualAccount)) {
+                                onSaveTransfer(
+                                    transferFromId,
+                                    transferToId,
+                                    absAmountCents.takeIf { it > 0L } ?: abs(booking.amountCents),
+                                    dateText,
+                                    counterpartyText,
+                                    purposeText,
+                                    noteText,
+                                    selectedTagIds.toList(),
+                                    checked,
+                                )
+                            } else {
+                                onSaveFull(
+                                    signedAmountCents,
+                                    dateText,
+                                    selectedCategoryId,
+                                    counterpartyText,
+                                    purposeText,
+                                    noteText,
+                                    selectedTagIds.toList(),
+                                    checked,
+                                    finalSplits,
+                                    finalSplitTransfers,
+                                )
+                            }
+                            onDismiss()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            // Colored edit header
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerColor)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        androidx.compose.material3.IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                        Text(
-                            text = booking.accountName,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.95f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (isTradeLocked) {
-                        val side = if (linkedTrade!!.isBuy) "BUY" else "SELL"
-                        Text(
-                            text = "ETF $side · ${linkedTrade.symbol}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                    } else if (isSavedTransfer && !canSwitchTransfer) {
-                        Text(
-                            text = "⇄ Transfer",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                    } else if (isManualAccount) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = isExpense,
-                                onClick = { isExpense = true },
-                                colors = headerChipColors,
-                                label = { Text("Expense") },
-                            )
-                            FilterChip(
-                                selected = !isExpense,
-                                onClick = { isExpense = false },
-                                colors = headerChipColors,
-                                label = { Text("Income") },
-                            )
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = !isTransfer,
-                                onClick = {
-                                    markAsTransfer = false
-                                    if (categories.firstOrNull { it.id == selectedCategoryId }?.role == de.girocrab.wallet.core.CategoryRole.NEUTRAL) {
-                                        selectedCategoryId = null
-                                    }
-                                },
-                                colors = headerChipColors,
-                                label = { Text(if (booking.amountCents < 0L) "Expense" else "Income") },
-                            )
-                            FilterChip(
-                                selected = isTransfer,
-                                onClick = {
-                                    markAsTransfer = true
-                                    splitsExpanded = false
-                                },
-                                enabled = booking.splitCount == 0u,
-                                colors = headerChipColors,
-                                label = { Text("Transfer") },
-                            )
-                        }
-                    }
+                androidx.compose.material3.IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close")
                 }
                 Text(
-                    text = formatMoney(signedAmountCents, booking.currency, privacyMode, showPlus = true),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    text = if (isTradeLocked) "ETF trade" else "Edit record",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                if (!isTradeLocked) {
+                    androidx.compose.material3.IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = formatMoney(signedAmountCents, booking.currency, privacyMode, showPlus = true),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = headerColor,
+                    )
+                    Text(
+                        text = "${formatShortDate(dateText)} · ${booking.accountName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (!isTradeLocked && (canSwitchTransfer || !isSavedTransfer)) {
+                    // The bank decides whether money came in or went out; only a manual record can switch that
+                    val types = when {
+                        booking.splitCount > 0u || splitsExpanded -> if (isManualAccount) listOf(RecordType.EXPENSE, RecordType.INCOME) else emptyList()
+                        isManualAccount && allAccounts.size < 2 -> listOf(RecordType.EXPENSE, RecordType.INCOME)
+                        isManualAccount -> RecordType.entries
+                        else -> listOf(if (booking.amountCents < 0L) RecordType.EXPENSE else RecordType.INCOME, RecordType.TRANSFER)
+                    }
+                    if (types.isNotEmpty()) {
+                        val current = if (isTransfer) RecordType.TRANSFER else if (signedAmountCents < 0L || (isManualAccount && isExpense)) RecordType.EXPENSE else RecordType.INCOME
+                        WalletSegmentedToggle(
+                            options = types.map { it.label },
+                            selectedIndex = types.indexOf(current),
+                            onSelect = { setType(types[it]) },
+                        )
+                    }
+                }
+
                 if (isTradeLocked) {
                     val trade = linkedTrade!!
                     val sharesLabel = formatDecimal(trade.shares, 4).trimEnd('0').trimEnd('.')
@@ -440,8 +489,10 @@ fun RecordDetailSheet(
                             }
                         }
                     }
-                } else if (isManualAccount) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+
+                if (isManualAccount && !isTradeLocked) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
                         OutlinedTextField(
                             value = amountText,
                             onValueChange = { amountText = it },
@@ -453,30 +504,31 @@ fun RecordDetailSheet(
                         )
                         OutlinedButton(
                             onClick = { showDatePicker = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
+                            modifier = Modifier.weight(1f).height(56.dp),
                             shape = RoundedCornerShape(12.dp),
                         ) {
                             Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(dateText)
+                            Text(formatShortDate(dateText))
                         }
                     }
-                } else {
-                    Text(
-                        text = "Booking date: $dateText (from bank)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
 
-                // Editable From ↔ To accounts for Transfers; 2-level Category picker for Expenses/Income
                 if (isTransfer && (allAccounts.size >= 2 || !isManualAccount)) {
                     val ownIsFrom = booking.amountCents < 0L
                     val fromAcc = allAccounts.firstOrNull { it.id == transferFromId }
                     val toAcc = allAccounts.firstOrNull { it.id == transferToId }
-                    Row(
+                    if (!isManualAccount) {
+                        val other = if (ownIsFrom) toAcc else fromAcc
+                        AccountSelectorCard(
+                            label = if (ownIsFrom) "Moved to" else "Came from",
+                            account = other,
+                            accountIndex = allAccounts.indexOfFirst { it.id == other?.id }.coerceAtLeast(0),
+                            privacyMode = privacyMode,
+                            onClick = { transferPickerForFrom = !ownIsFrom },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -486,7 +538,7 @@ fun RecordDetailSheet(
                             account = fromAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == fromAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
-                            onClick = { if (isManualAccount || !ownIsFrom) transferPickerForFrom = true },
+                            onClick = { transferPickerForFrom = true },
                             modifier = Modifier.weight(1f),
                         )
                         androidx.compose.material3.IconButton(
@@ -495,7 +547,6 @@ fun RecordDetailSheet(
                                 transferFromId = transferToId
                                 transferToId = prevFrom
                             },
-                            enabled = isManualAccount,
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
@@ -508,7 +559,7 @@ fun RecordDetailSheet(
                             account = toAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == toAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
-                            onClick = { if (isManualAccount || ownIsFrom) transferPickerForFrom = false },
+                            onClick = { transferPickerForFrom = false },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -524,7 +575,7 @@ fun RecordDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                } else if (!isTransfer) {
+                } else if (!isTransfer && !splitsExpanded) {
                     val catColor = parseHexColor(chosenCategory?.colorHex, WalletEmerald)
                     androidx.compose.material3.Surface(
                         onClick = { showCategoryPicker = true },
@@ -573,16 +624,8 @@ fun RecordDetailSheet(
                         value = counterpartyText,
                         onValueChange = { counterpartyText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Payee / Counterparty") },
+                        label = { Text("Payee") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    OutlinedTextField(
-                        value = purposeText,
-                        onValueChange = { purposeText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Description / Purpose") },
-                        maxLines = 3,
                         shape = RoundedCornerShape(12.dp),
                     )
                 }
@@ -595,93 +638,8 @@ fun RecordDetailSheet(
                     shape = RoundedCornerShape(12.dp),
                 )
 
-                // Labels / Tags
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Labels", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = { showNewTagInput = !showNewTagInput }) {
-                        Text(if (showNewTagInput) "Cancel" else "+ New label")
-                    }
-                }
-                if (showNewTagInput) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = newTagName,
-                            onValueChange = { newTagName = it },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("Label name") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        Button(
-                            onClick = {
-                                val nm = newTagName.trim()
-                                if (nm.isNotBlank()) {
-                                    onCreateTag(nm) { id -> selectedTagIds = selectedTagIds + id }
-                                    newTagName = ""
-                                    showNewTagInput = false
-                                }
-                            },
-                            enabled = newTagName.isNotBlank(),
-                        ) { Text("Add") }
-                    }
-                }
-                if (tags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        tags.forEach { tag ->
-                            val chosen = tag.id in selectedTagIds
-                            FilterChip(
-                                selected = chosen,
-                                onClick = {
-                                    selectedTagIds = if (chosen) selectedTagIds - tag.id else selectedTagIds + tag.id
-                                },
-                                label = { Text(tag.name) },
-                            )
-                        }
-                    }
-                }
-
-                // Split Transaction section (locked for ETF trades)
-                if (!isTradeLocked) {
-                HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Split (categories / transfers)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    TextButton(
-                        onClick = {
-                            if (!splitsExpanded) {
-                                splitsExpanded = true
-                                if (splitParts.isEmpty()) {
-                                    val half = abs(signedAmountCents) / 2L
-                                    val rest = abs(signedAmountCents) - half
-                                    splitParts = listOf(
-                                        EditableSplitPart(categoryId = selectedCategoryId, amountText = formatDecimal(half / 100.0, 2)),
-                                        EditableSplitPart(categoryId = null, amountText = formatDecimal(rest / 100.0, 2)),
-                                    )
-                                }
-                            } else {
-                                splitsExpanded = false
-                                splitParts = emptyList()
-                            }
-                        },
-                    ) {
-                        Text(if (splitsExpanded) "Remove Split" else "+ Split")
-                    }
-                }
                 if (splitsExpanded) {
+                    Text("Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     val sign = if (signedAmountCents < 0L) -1L else 1L
                     val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
                     val remaining = abs(signedAmountCents) - allocated
@@ -806,48 +764,105 @@ fun RecordDetailSheet(
                             splitParts = splitParts + EditableSplitPart(amountText = formatDecimal(remaining.coerceAtLeast(0L) / 100.0, 2))
                         },
                     ) { Text("+ Add split part") }
-                }
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Confirmed / Reviewed", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = checked, onCheckedChange = { checked = it })
+                    TextButton(onClick = {
+                        splitsExpanded = false
+                        splitParts = emptyList()
+                    }) { Text("Remove split", color = WalletExpenseRed) }
                 }
 
-                // Quick Actions: Recurring + Duplicate (locked for ETF trades)
-                if (!isTradeLocked) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { showRecurringMenu = !showRecurringMenu },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.EventRepeat, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Recurring")
+                // Labels: the chosen ones, all of them while choosing
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tags.filter { showAllLabels || it.id in selectedTagIds }.forEach { tag ->
+                        val chosen = tag.id in selectedTagIds
+                        FilterChip(
+                            selected = chosen,
+                            onClick = { selectedTagIds = if (chosen) selectedTagIds - tag.id else selectedTagIds + tag.id },
+                            label = { Text(tag.name) },
+                        )
                     }
-                    if (isManualAccount) {
-                        OutlinedButton(
+                    if (showAllLabels) {
+                        TextButton(onClick = { showNewTagInput = !showNewTagInput }) { Text(if (showNewTagInput) "Cancel" else "New label") }
+                        TextButton(onClick = { showAllLabels = false; showNewTagInput = false }) { Text("Done") }
+                    } else {
+                        androidx.compose.material3.AssistChip(
+                            onClick = { showAllLabels = true },
+                            label = { Text(if (selectedTagIds.isEmpty()) "Add label" else "Change labels") },
+                        )
+                    }
+                }
+                if (showNewTagInput) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = newTagName,
+                            onValueChange = { newTagName = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Label name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        Button(
                             onClick = {
+                                val nm = newTagName.trim()
+                                if (nm.isNotBlank()) {
+                                    onCreateTag(nm) { id -> selectedTagIds = selectedTagIds + id }
+                                    newTagName = ""
+                                    showNewTagInput = false
+                                }
+                            },
+                            enabled = newTagName.isNotBlank(),
+                        ) { Text("Add") }
+                    }
+                }
+
+                if (!isTradeLocked) {
+                    TextButton(onClick = { showMore = !showMore }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (showMore) "Fewer options" else "More options")
+                        Icon(
+                            if (showMore) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                        )
+                    }
+                }
+                if (showMore) {
+                    OutlinedTextField(
+                        value = purposeText,
+                        onValueChange = { purposeText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (isManualAccount) "Description" else "Description from the bank") },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!splitsExpanded && !isTransfer) {
+                            OutlinedButton(onClick = {
+                            if (!splitsExpanded) {
+                                splitsExpanded = true
+                                if (splitParts.isEmpty()) {
+                                    val half = abs(signedAmountCents) / 2L
+                                    val rest = abs(signedAmountCents) - half
+                                    splitParts = listOf(
+                                        EditableSplitPart(categoryId = selectedCategoryId, amountText = formatDecimal(half / 100.0, 2)),
+                                        EditableSplitPart(categoryId = null, amountText = formatDecimal(rest / 100.0, 2)),
+                                    )
+                                }
+                            } else {
+                                splitsExpanded = false
+                                splitParts = emptyList()
+                            }
+                            }) { Text("Split") }
+                        }
+                        OutlinedButton(onClick = { showRecurringMenu = !showRecurringMenu }) { Text("Repeats") }
+                        if (isManualAccount) {
+                            OutlinedButton(onClick = {
                                 onDuplicate()
                                 onDismiss()
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Duplicate")
+                            }) { Text("Duplicate") }
                         }
                     }
-                }
                 if (showRecurringMenu) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -867,123 +882,14 @@ fun RecordDetailSheet(
                     }
                 }
                 }
-
-                // Delete + Save
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (!isTradeLocked) {
-                        OutlinedButton(
-                            onClick = { confirmDelete = true },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = WalletExpenseRed),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Delete")
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            if (isTradeLocked) {
-                                onSaveFull(
-                                    booking.amountCents,
-                                    booking.bookingDate.take(10),
-                                    selectedCategoryId,
-                                    booking.counterparty,
-                                    booking.purpose,
-                                    noteText,
-                                    selectedTagIds.toList(),
-                                    checked,
-                                    null,
-                                    emptyList(),
-                                )
-                                onDismiss()
-                                return@Button
-                            }
-                            val sign = if (signedAmountCents < 0L) -1L else 1L
-                            val finalSplitTransfers = mutableListOf<SplitTransferSpec>()
-                            val finalSplits = if (splitsExpanded && splitParts.size >= 2) {
-                                splitParts.mapIndexed { idx, p ->
-                                    val cents = ((p.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() * sign
-                                    val tAccId = p.transferAccountId
-                                    if (tAccId != null) {
-                                        finalSplitTransfers.add(
-                                            SplitTransferSpec(
-                                                partIndex = idx,
-                                                targetAccountId = tAccId,
-                                                signedPartCents = cents,
-                                                note = p.note,
-                                            ),
-                                        )
-                                        TransactionSplitInput(
-                                            uuid = p.uuid,
-                                            categoryId = null,
-                                            amountCents = cents,
-                                            note = p.note,
-                                        )
-                                    } else {
-                                        TransactionSplitInput(
-                                            uuid = p.uuid,
-                                            categoryId = p.categoryId,
-                                            amountCents = cents,
-                                            note = p.note,
-                                        )
-                                    }
-                                }
-                            } else if (booking.splitCount > 0u && !splitsExpanded) {
-                                emptyList()
-                            } else {
-                                null
-                            }
-                            if (isTransfer && !splitsExpanded && (allAccounts.size >= 2 || !isManualAccount)) {
-                                onSaveTransfer(
-                                    transferFromId,
-                                    transferToId,
-                                    absAmountCents.takeIf { it > 0L } ?: abs(booking.amountCents),
-                                    dateText,
-                                    counterpartyText,
-                                    purposeText,
-                                    noteText,
-                                    selectedTagIds.toList(),
-                                    checked,
-                                )
-                            } else {
-                                onSaveFull(
-                                    signedAmountCents,
-                                    dateText,
-                                    selectedCategoryId,
-                                    counterpartyText,
-                                    purposeText,
-                                    noteText,
-                                    selectedTagIds.toList(),
-                                    checked,
-                                    finalSplits,
-                                    finalSplitTransfers,
-                                )
-                            }
-                            onDismiss()
-                        },
-                        enabled = if (isTransfer && !splitsExpanded) {
-                            transferFromId != transferToId &&
-                                (!isManualAccount || (transferFromId != 0L && transferToId != 0L && transferHasManual)) &&
-                                (absAmountCents > 0L || abs(booking.amountCents) > 0L)
-                        } else if (splitsExpanded) {
-                            val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
-                            splitParts.size >= 2 &&
-                                splitParts.all { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() > 0L } &&
-                                allocated == abs(signedAmountCents)
-                        } else {
-                            !isManualAccount || absAmountCents > 0L
-                        },
-                        modifier = Modifier.weight(1.3f),
-                    ) {
-                        Text("Save changes", fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(2.dp))
             }
+
+            Button(
+                onClick = save,
+                enabled = canSave,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(50.dp),
+            ) { Text("Save", fontWeight = FontWeight.SemiBold) }
         }
     }
 
@@ -1392,7 +1298,7 @@ fun BudgetEditorSheet(
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Name") },
-                placeholder = { Text("e.g. Leben, Groceries, Fun") },
+                placeholder = { Text("Groceries, holidays, …") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
@@ -1433,7 +1339,7 @@ fun BudgetEditorSheet(
                 }
             }
 
-            Text("Set budget", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text("Limit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = amountText,
@@ -1456,7 +1362,7 @@ fun BudgetEditorSheet(
             }
 
             HorizontalDivider()
-            Text("Define Your Budget", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text("What counts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
 
             // Categories multi-select row
             androidx.compose.material3.Surface(
@@ -1544,8 +1450,8 @@ fun BudgetEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Trending Over", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Notify when forecasted spend exceeds the budget", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Spending fast", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Tell me when I'll probably go over", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = notifyTrendingOver, onCheckedChange = { notifyTrendingOver = it })
             }
@@ -1556,8 +1462,8 @@ fun BudgetEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Over Budget", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Notify when amount has exceeded the budget", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Over budget", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Tell me when the limit is reached", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = notifyOverBudget, onCheckedChange = { notifyOverBudget = it })
             }
@@ -1594,7 +1500,7 @@ fun BudgetEditorSheet(
                     enabled = name.isNotBlank() && amountCents > 0L,
                     modifier = Modifier.weight(1.3f),
                 ) {
-                    Text("Save Budget", fontWeight = FontWeight.Bold)
+                    Text("Save", fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -1625,7 +1531,7 @@ fun BudgetEditorSheet(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete \"${editingBudget.name}\"?", fontWeight = FontWeight.Bold) },
-            text = { Text("Permanently remove this budget?") },
+            text = { Text("Your records stay as they are.") },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             confirmButton = {
                 Button(
@@ -1718,12 +1624,12 @@ fun PrivacySettingsSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Settings & Vault",
+                        text = "Settings",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "AES-256 SQLCipher · 100% on-device · Zero tracking",
+                        text = "Your data stays encrypted on this device",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1731,10 +1637,10 @@ fun PrivacySettingsSheet(
             }
 
             // 1. ORGANIZE & SYNC
-            SettingsSectionHeader("ORGANIZE & SYNC")
+            SettingsSectionHeader("Your data")
             SettingsGroupCard {
                 val bankSub = if (state.bankConnections.isEmpty()) {
-                    "Connect FinTS, PSD2 or sync ETFs"
+                    "Connect a bank or track ETFs"
                 } else {
                     val names = state.bankConnections.take(2).joinToString(", ") { it.displayName }
                     val extra = if (state.bankConnections.size > 2) " +${state.bankConnections.size - 2}" else ""
@@ -1743,7 +1649,7 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.AccountBalance,
                     iconTint = WalletEmerald,
-                    title = "Banks & ETF Sync",
+                    title = "Banks and investments",
                     subtitle = bankSub,
                     onClick = onOpenBankSync,
                 )
@@ -1754,8 +1660,8 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.SwapHoriz,
                     iconTint = WalletTransferBlue,
-                    title = "Migrate from Wallet",
-                    subtitle = "1-Click API Token or CSV import",
+                    title = "Import from another app",
+                    subtitle = "Wallet by BudgetBakers or a CSV file",
                     onClick = onOpenWalletMigration,
                 )
                 HorizontalDivider(
@@ -1766,7 +1672,7 @@ fun PrivacySettingsSheet(
                     icon = Icons.Rounded.Category,
                     iconTint = MaterialTheme.colorScheme.primary,
                     title = "Categories",
-                    subtitle = "Clean up, merge & auto-categorize",
+                    subtitle = "Rename, merge and tidy up",
                     onClick = onOpenCategoryManager,
                 )
                 HorizontalDivider(
@@ -1776,14 +1682,14 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.Label,
                     iconTint = MaterialTheme.colorScheme.tertiary,
-                    title = "Labels & Tags",
-                    subtitle = "${state.tags.size} active label${if (state.tags.size == 1) "" else "s"}",
+                    title = "Labels",
+                    subtitle = "${state.tags.size} label${if (state.tags.size == 1) "" else "s"}",
                     onClick = onOpenTagManager,
                 )
             }
 
             // 2. BILLING CYCLE
-            SettingsSectionHeader("BILLING CYCLE")
+            SettingsSectionHeader("Month")
             SettingsGroupCard {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1802,12 +1708,12 @@ fun PrivacySettingsSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Month Start Day (Payday): ${state.monthStartDay}",
+                                text = "Your month starts on day ${state.monthStartDay}",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "Active cycle: ${state.activePeriodLabel}",
+                                text = "For example the day your salary arrives",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1842,13 +1748,13 @@ fun PrivacySettingsSheet(
             }
 
             // 3. PRIVACY & SECURITY
-            SettingsSectionHeader("PRIVACY & SECURITY")
+            SettingsSectionHeader("Privacy")
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                     PrivacyToggleRow(
                         icon = Icons.Rounded.VisibilityOff,
-                        title = "Privacy Mode",
-                        subtitle = "Hide balances & amounts (•••• €)",
+                        title = "Hide amounts",
+                        subtitle = "Shows •••• instead of balances",
                         checked = state.privacyMode,
                         onCheckedChange = { onTogglePrivacyMode() },
                     )
@@ -1869,8 +1775,8 @@ fun PrivacySettingsSheet(
                     )
                     PrivacyToggleRow(
                         icon = Icons.Rounded.Fingerprint,
-                        title = "Biometric App Lock",
-                        subtitle = "Require fingerprint or face to open",
+                        title = "App lock",
+                        subtitle = "Ask for fingerprint or face when opening",
                         checked = state.biometricLockEnabled,
                         onCheckedChange = onToggleBiometricLock,
                     )
@@ -1878,14 +1784,14 @@ fun PrivacySettingsSheet(
             }
 
             // 4. ENCRYPTED BACKUPS
-            SettingsSectionHeader("ENCRYPTED BACKUPS")
+            SettingsSectionHeader("Backup")
             SettingsGroupCard {
                 Column {
                     SettingsNavRow(
                         icon = Icons.Rounded.Backup,
                         iconTint = WalletEmerald,
-                        title = "Export Encrypted Backup",
-                        subtitle = "Save password-protected .sqlite vault file",
+                        title = "Save a backup",
+                        subtitle = "One file, protected by your password",
                         onClick = { showBackupInput = !showBackupInput },
                     )
 
@@ -1898,7 +1804,7 @@ fun PrivacySettingsSheet(
                                 value = backupPassword,
                                 onValueChange = { backupPassword = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Backup Password (min 6 chars)") },
+                                label = { Text("Password, at least 6 characters") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -1924,7 +1830,7 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Choose Folder & Save Backup", fontWeight = FontWeight.Bold)
+                                Text("Choose a folder", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1937,8 +1843,8 @@ fun PrivacySettingsSheet(
                     SettingsNavRow(
                         icon = Icons.Rounded.UploadFile,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Restore Encrypted Backup",
-                        subtitle = "Import .sqlite backup into current vault",
+                        title = "Restore a backup",
+                        subtitle = "Replaces everything in the app",
                         onClick = {
                             if (!isWorkingBackup) {
                                 pickRestoreLauncher.launch()
@@ -1952,7 +1858,7 @@ fun PrivacySettingsSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "File: ${pendingRestoreName ?: "backup.sqlite"} (replaces current vault data)",
+                                text = "File: ${pendingRestoreName ?: "backup.sqlite"} (replaces everything in the app)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = WalletExpenseRed,
                             )
@@ -1981,7 +1887,7 @@ fun PrivacySettingsSheet(
                                             pendingRestoreBytes = null
                                             restorePassword = ""
                                             showRestoreInput = false
-                                            backupStatusMsg = "Backup restored successfully!"
+                                            backupStatusMsg = "Backup restored"
                                         }.onFailure { e ->
                                             backupStatusMsg = "Restore failed: ${e.message}"
                                         }
@@ -1992,7 +1898,7 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Restore Vault Now", fontWeight = FontWeight.Bold)
+                                Text("Replace my data", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -2010,13 +1916,13 @@ fun PrivacySettingsSheet(
             }
 
             // 5. ABOUT & LICENSES
-            SettingsSectionHeader("ABOUT & LICENSES")
+            SettingsSectionHeader("About")
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         Text("CashFolio", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "v0.1.0 · Local-first personal finance",
+                            text = "Your money, on your device",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2026,7 +1932,7 @@ fun PrivacySettingsSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("Open Source License", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("License", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
                             text = "GNU GPL v3.0 or later",
                             style = MaterialTheme.typography.bodySmall,
@@ -2038,13 +1944,23 @@ fun PrivacySettingsSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("Core Engine", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Bank connection and storage", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            text = "Powered by girocrab-core (GiroCrab contributors, GPL-3.0-or-later)",
+                            text = "Based on girocrab-core by the GiroCrab contributors, GPL-3.0-or-later",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    Text(
+                        text = NOT_AFFILIATED,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp),
+                    )
                 }
             }
 

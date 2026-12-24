@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -63,7 +60,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,7 +77,6 @@ import de.girocrab.wallet.model.RecordFilterDirection
 import de.girocrab.wallet.model.TimeRange
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.DatePattern
-import de.girocrab.wallet.platform.format
 import de.girocrab.wallet.platform.minusMonths
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
@@ -128,37 +123,6 @@ fun WalletBottomPeriodBar(
     onOpenSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val initialPage = when (state.selectedRange) {
-        in RollingRanges -> 0
-        TimeRange.CUSTOM -> 2
-        else -> 1
-    }
-    val pagerState = rememberPagerState(initialPage = initialPage) { 3 }
-    var lastRollingRange by remember {
-        mutableStateOf(if (state.selectedRange in RollingRanges) state.selectedRange else TimeRange.DAYS_30)
-    }
-    var lastSteppableRange by remember {
-        mutableStateOf(if (state.selectedRange in SteppableRanges) state.selectedRange else TimeRange.THIS_MONTH)
-    }
-    LaunchedEffect(state.selectedRange) {
-        when (state.selectedRange) {
-            in RollingRanges -> lastRollingRange = state.selectedRange
-            in SteppableRanges -> lastSteppableRange = state.selectedRange
-            else -> {}
-        }
-    }
-    // Swiping between panes immediately activates that pane's date filter
-    LaunchedEffect(pagerState.settledPage) {
-        when (pagerState.settledPage) {
-            0 -> if (state.selectedRange !in RollingRanges) onSelectRange(lastRollingRange)
-            1 -> if (state.selectedRange !in SteppableRanges) onSelectRange(lastSteppableRange)
-            2 -> if (state.selectedRange != TimeRange.CUSTOM) {
-                val to = state.customDateTo ?: today().toString()
-                val from = state.customDateFrom ?: today().minusMonths(1).toString()
-                onSetCustomRange(from, to)
-            }
-        }
-    }
     var dropdownExpanded by remember { mutableStateOf(false) }
     var pickingStartDate by remember { mutableStateOf(false) }
     var pickingEndDate by remember { mutableStateOf(false) }
@@ -189,169 +153,57 @@ fun WalletBottomPeriodBar(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp),
-                ) { page ->
-                    when (page) {
-                        // Left tab: 7D | 30D | 12W | 6M | 1Y
-                        0 -> {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RollingRanges.forEach { range ->
-                                    val selected = state.selectedRange == range
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) WalletEmerald else Color.Transparent)
-                                            .clickable { onSelectRange(range) }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = range.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
+                val isSteppable = state.selectedRange in SteppableRanges
+                IconButton(onClick = { onStepPeriod(-1) }, enabled = isSteppable, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous period")
+                }
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { dropdownExpanded = true }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = state.activePeriodLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose period", modifier = Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = dropdownExpanded, onDismissRequest = { dropdownExpanded = false }) {
+                        val choose = { range: TimeRange ->
+                            dropdownExpanded = false
+                            if (range == TimeRange.CUSTOM) pickingStartDate = true else onSelectRange(range)
                         }
-
-                        // Middle tab (default): ‹  Dropdown (Today/Week/Month/Year)  ›
-                        1 -> {
-                            val isSteppable = state.selectedRange in SteppableRanges
-                            val labelText = if (isSteppable) state.activePeriodLabel else TimeRange.THIS_MONTH.label
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        if (!isSteppable) onSelectRange(TimeRange.THIS_MONTH)
-                                        onStepPeriod(-1)
+                        (SteppableRanges + null + RollingRanges + null + TimeRange.CUSTOM).forEach { option ->
+                            if (option == null) {
+                                HorizontalDivider()
+                            } else {
+                                val active = state.selectedRange == option
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = option.label,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (active) WalletEmerald else MaterialTheme.colorScheme.onSurface,
+                                        )
                                     },
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous")
-                                }
-
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { dropdownExpanded = true }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = labelText,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.ArrowDropDown,
-                                            contentDescription = "Choose period unit",
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = dropdownExpanded,
-                                        onDismissRequest = { dropdownExpanded = false },
-                                    ) {
-                                        SteppableRanges.forEach { option ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = option.label,
-                                                        fontWeight = if (state.selectedRange == option) FontWeight.Bold else FontWeight.Normal,
-                                                        color = if (state.selectedRange == option) WalletEmerald else MaterialTheme.colorScheme.onSurface,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    dropdownExpanded = false
-                                                    onSelectRange(option)
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-
-                                IconButton(
-                                    onClick = { onStepPeriod(1) },
-                                    enabled = isSteppable && state.periodOffset < 0,
-                                    modifier = Modifier.size(38.dp),
-                                ) {
-                                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next")
-                                }
-                            }
-                        }
-
-                        // Right tab: Custom Date Range (From — To)
-                        else -> {
-                            val fromIso = state.customDateFrom ?: today().minusMonths(1).toString()
-                            val toIso = state.customDateTo ?: today().toString()
-                            val fromDisp = runCatching { LocalDate.parse(fromIso).format(shortPickerFmt) }.getOrDefault(fromIso)
-                            val toDisp = runCatching { LocalDate.parse(toIso).format(shortPickerFmt) }.getOrDefault(toIso)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Surface(
-                                    onClick = { pickingStartDate = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = WalletEmerald, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(fromDisp, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
-                                }
-                                Text("–", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Surface(
-                                    onClick = { pickingEndDate = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = WalletEmerald, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(toDisp, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                    }
-                                }
+                                    onClick = { choose(option) },
+                                )
                             }
                         }
                     }
+                }
+                IconButton(
+                    onClick = { onStepPeriod(1) },
+                    enabled = isSteppable && state.periodOffset < 0,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next period")
                 }
 
                 Spacer(Modifier.width(4.dp))
@@ -384,23 +236,6 @@ fun WalletBottomPeriodBar(
                     }
                 }
             }
-
-            // 3 subtle pager dots showing Left (7D..1Y) · Middle (Month) · Right (Date range)
-            Spacer(Modifier.height(2.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(3) { idx ->
-                    val active = pagerState.currentPage == idx
-                    Box(
-                        modifier = Modifier
-                            .size(if (active) 6.dp else 4.dp)
-                            .clip(CircleShape)
-                            .background(if (active) WalletEmerald else MaterialTheme.colorScheme.outline),
-                    )
-                }
-            }
         }
     }
 
@@ -421,14 +256,15 @@ fun WalletBottomPeriodBar(
                             onSetCustomRange(picked, currentTo)
                         }
                         pickingStartDate = false
+                        pickingEndDate = true
                     },
-                ) { Text("OK") }
+                ) { Text("Next") }
             },
             dismissButton = {
                 TextButton(onClick = { pickingStartDate = false }) { Text("Cancel") }
             },
         ) {
-            DatePicker(state = pickerState)
+            DatePicker(state = pickerState, title = { Text("First day", Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
     }
 
@@ -456,7 +292,7 @@ fun WalletBottomPeriodBar(
                 TextButton(onClick = { pickingEndDate = false }) { Text("Cancel") }
             },
         ) {
-            DatePicker(state = pickerState)
+            DatePicker(state = pickerState, title = { Text("Last day", Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
     }
 }
@@ -527,7 +363,7 @@ fun InstantFilterTemplatesBar(
                 leadingIcon = {
                     Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(15.dp))
                 },
-                label = { Text("Instant Filter") },
+                label = { Text("Filter") },
             )
         }
     }
@@ -633,7 +469,7 @@ fun FilterAndDateSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Instant Filters",
+                    text = "Filters",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -655,7 +491,7 @@ fun FilterAndDateSheet(
             // Saved Filter Templates
             if (state.filterTemplates.isNotEmpty()) {
                 Text(
-                    text = "Filter Templates",
+                    text = "Saved filters",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -678,7 +514,7 @@ fun FilterAndDateSheet(
                             trailingIcon = {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete template",
+                                    contentDescription = "Delete saved filter",
                                     tint = WalletExpenseRed,
                                     modifier = Modifier
                                         .size(16.dp)
@@ -796,14 +632,14 @@ fun FilterAndDateSheet(
 
                 FilterRowHeader(
                     icon = Icons.Rounded.LocalOffer,
-                    title = "Labels / Tags",
+                    title = "Labels",
                     value = tagValueLabel,
                     expanded = expandTags,
                     onClick = { expandTags = !expandTags },
                 )
                 if (expandTags) {
                     Text(
-                        text = "Tap once to include (+), twice to exclude (−), third time to clear",
+                        text = "Tap once to include, twice to leave out",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -913,7 +749,7 @@ fun FilterAndDateSheet(
                 ) {
                     Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (activeTemplate != null) "Update Template" else "Save Template", maxLines = 1)
+                    Text(if (activeTemplate != null) "Update saved filter" else "Save filter", maxLines = 1)
                 }
                 Button(
                     onClick = {
@@ -968,7 +804,7 @@ fun FilterAndDateSheet(
             onDismissRequest = { showSaveTemplateDialog = false },
             title = {
                 Text(
-                    text = if (activeTemplate != null) "Update Filter Template" else "Save Filter Template",
+                    text = if (activeTemplate != null) "Update saved filter" else "Save filter",
                     fontWeight = FontWeight.Bold,
                 )
             },
@@ -977,7 +813,7 @@ fun FilterAndDateSheet(
                     OutlinedTextField(
                         value = newTemplateName,
                         onValueChange = { newTemplateName = it },
-                        label = { Text("Template name (e.g. No Vacation)") },
+                        label = { Text("Name, for example: without holidays") },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -1004,7 +840,7 @@ fun FilterAndDateSheet(
                             },
                             enabled = newTemplateName.isNotBlank(),
                         ) {
-                            Text("Save as new template instead")
+                            Text("Save as a new filter instead")
                         }
                     }
                 }
@@ -1045,7 +881,7 @@ fun FilterAndDateSheet(
         AlertDialog(
             onDismissRequest = { deletingTemplate = null },
             title = { Text("Delete \"${tpl.name}\"?", fontWeight = FontWeight.Bold) },
-            text = { Text("Remove this saved filter template?") },
+            text = { Text("Your records stay as they are.") },
             dismissButton = { TextButton(onClick = { deletingTemplate = null }) { Text("Cancel") } },
             confirmButton = {
                 Button(

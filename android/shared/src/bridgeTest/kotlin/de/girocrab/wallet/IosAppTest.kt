@@ -1,6 +1,5 @@
 package de.girocrab.wallet
 
-import androidx.compose.ui.test.performScrollTo
 import de.girocrab.wallet.core.ManualBookingSetup
 import de.girocrab.wallet.core.WalletCore
 import de.girocrab.wallet.core.Vault
@@ -113,9 +112,9 @@ class IosAppTest {
                 onAllNodesWithText(tab).onLast().performClick()
                 waitForIdle()
                 Thread.sleep(700)
-                shot("${i + 2}-${tab.lowercase()}")
+                shot("${i + 2}-${tab.lowercase().filter { it.isLetter() }}")
             }
-            onAllNodesWithContentDescription("Privacy & Vault Settings").onFirst().performClick()
+            onAllNodesWithContentDescription("Settings").onFirst().performClick()
             shot("5-settings")
         }
     }
@@ -228,18 +227,51 @@ class IosAppTest {
                 onAllNodesWithText(tab).onLast().performClick()
                 waitForIdle()
                 Thread.sleep(500)
-                shot("review-${tab.lowercase()}")
+                shot("review-${tab.lowercase().filter { it.isLetter() }}")
             }
-            for (tab in listOf("Outlook", "Cash-flow", "Spending", "Credit", "Reports", "Assets")) {
+            for (tab in listOf("In & out", "Net worth")) {
                 val nodes = onAllNodesWithText(tab)
                 if (nodes.fetchSemanticsNodes().isEmpty()) continue
-                nodes.onFirst().performScrollTo().performClick()
+                nodes.onFirst().performClick()
                 waitForIdle()
                 Thread.sleep(300)
-                shot("review-stats-${tab.lowercase()}")
+                shot("review-stats-${tab.lowercase().filter { it.isLetter() }}")
             }
-            onAllNodesWithContentDescription("Privacy & Vault Settings").onFirst().performClick()
+            onAllNodesWithContentDescription("Settings").onFirst().performClick()
+            Thread.sleep(300)
             shot("review-settings")
+        }
+    }
+
+    @Test
+    fun rendersBudgetAndNewRecordForReview() {
+        val v = seededVault()
+        val food = v.listCategories(null, null).let { all -> all.first { it.editName == "Lebensmittel" && it.parentId == null }.id.let { id -> all.filter { it.id == id || it.parentId == id }.map { it.id } } }
+        v.saveWalletBudget(
+            de.girocrab.wallet.core.CoreWalletBudget(
+                id = "review", name = "Groceries", amountCents = 60_000L, currency = "EUR", period = "MONTHLY",
+                categoryIds = food, accountIds = emptyList(), tagIds = emptyList(),
+                notifyTrendingOver = false, notifyOverBudget = false,
+            ),
+        )
+        runDesktopComposeUiTest(width = 393, height = 1500) {
+            setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Groceries").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithContentDescription("Add Record").onFirst().performClick()
+            Thread.sleep(300)
+            shot("review-new-record")
+            onAllNodesWithContentDescription("Close").onFirst().performClick()
+            waitForIdle()
+            onAllNodesWithText("Planning").onLast().performClick()
+            waitForIdle()
+            onAllNodesWithText("Payments").onFirst().performClick()
+            shot("review-payments")
+            onAllNodesWithText("Budgets").onFirst().performClick()
+            waitForIdle()
+            onAllNodesWithText("Groceries").onFirst().performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Left to spend").fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(300)
+            shot("review-budget")
         }
     }
 
@@ -249,14 +281,18 @@ class IosAppTest {
         val edeka = bookings(v).first { it.counterparty.startsWith("EDEKA") }
         runDesktopComposeUiTest(width = 393, height = 1100) {
             setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
-            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("My Accounts").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Accounts").fetchSemanticsNodes().isNotEmpty() }
             onAllNodesWithText("Records").onLast().performClick()
             waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("EDEKA").fetchSemanticsNodes().isNotEmpty() }
             onAllNodesWithText("EDEKA").onFirst().performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Transfer").fetchSemanticsNodes().isNotEmpty() }
+            Thread.sleep(400)
+            shot("review-edit")
+            onAllNodesWithText("More options").onLast().performClick()
+            shot("review-edit-more")
             onAllNodesWithText("Transfer").onLast().performClick()
-            shot("6-transfer")
-            onAllNodesWithText("Save changes").onLast().performClick()
+            shot("review-edit-transfer")
+            onAllNodesWithText("Save").onLast().performClick()
             waitUntil(timeoutMillis = 10_000) {
                 val now = bookings(v).single { it.id == edeka.id }
                 v.listCategories(null, null).any { it.id == now.categoryId && it.effectiveRole == CategoryRole.NEUTRAL }
@@ -268,6 +304,7 @@ class IosAppTest {
     fun missingKeyNeverReplacesAnExistingVault() = runBlocking {
         val name = "wallet_personal.sqlite"
         val vaults = WalletVaultManager(platform)
+        vaults.openVault(WalletVaultManager.VaultMode.DEMO) // Lets go of a personal vault another test left open
         platform.core.openVault(platform.files.path(name), ByteArray(32) { 5 }).close()
         val before = File(dir, name).readBytes()
         assertFailsWith<IllegalStateException> { vaults.openVault(WalletVaultManager.VaultMode.PERSONAL) }

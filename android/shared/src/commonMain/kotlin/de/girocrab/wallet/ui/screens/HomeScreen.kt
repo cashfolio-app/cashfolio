@@ -1,6 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,12 +24,9 @@ import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -48,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -61,15 +55,12 @@ import de.girocrab.wallet.core.TransactionSplit
 import de.girocrab.wallet.model.ComparisonMetric
 import de.girocrab.wallet.model.SplitTransferLink
 import de.girocrab.wallet.model.StatsTab
-import de.girocrab.wallet.model.TimeRange
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.nowMillis
-import de.girocrab.wallet.ui.components.BalanceTrendChart
-import de.girocrab.wallet.ui.components.ComparisonBlue
-import de.girocrab.wallet.ui.components.ComparisonRose
-import de.girocrab.wallet.ui.components.ComparisonYellow
+import de.girocrab.wallet.ui.components.ComparisonBefore
+import de.girocrab.wallet.ui.components.ComparisonNow
+import de.girocrab.wallet.ui.components.ComparisonYearAgo
 import de.girocrab.wallet.ui.components.PeriodComparisonChart
-import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountTileColor
@@ -82,7 +73,6 @@ import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
 import de.girocrab.wallet.ui.theme.WalletTransferBlue
-import kotlinx.datetime.Month
 
 @Composable
 fun HomeScreen(
@@ -104,30 +94,18 @@ fun HomeScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 92.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 92.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. My Accounts (3 per row, multi-select, RECORDS + Manage)
         item {
-            MyAccountsCard(
-                accounts = state.accounts,
-                bankConnections = state.bankConnections,
-                manualAccountIds = state.manualAccountIds,
-                trackedPositions = state.trackedPositions,
-                archivedCount = state.archivedAccounts.size,
-                selectedAccountIds = state.selectedAccountIds,
-                privacyMode = state.privacyMode,
-                onSelectSingleAccount = onSelectSingleAccount,
-                onToggleAccount = onToggleAccount,
-                onClearAccounts = onClearAccounts,
-                onAddAccountClick = onAddAccountClick,
-                onEditAccountClick = onEditAccountClick,
-                onOpenRecords = onOpenRecords,
-                onManageAccountsClick = onManageAccountsClick,
-            )
+            val one = state.selectedAccountIds.singleOrNull()?.let { id -> state.accounts.firstOrNull { it.id == id } }
+            WalletDashboardCard(
+                title = one?.name ?: if (state.selectedAccountIds.isEmpty()) "Net worth" else "${state.selectedAccountIds.size} accounts",
+                subtitle = state.activePeriodLabel,
+                onClick = { onOpenStatsTab(StatsTab.NET_WORTH) },
+            ) { NetWorthTrend(state, 112) }
         }
-
-        // 1b. Investments & ETFs Portfolio Card (shown only when an Investment account is selected)
+        // Only when an investment account is selected
         val investmentAccount = state.accounts.firstOrNull {
             it.id in state.selectedAccountIds &&
                 (it.kind == de.girocrab.wallet.core.AccountKind.TIME_DEPOSIT || it.kind == de.girocrab.wallet.core.AccountKind.BROKERAGE)
@@ -151,51 +129,35 @@ fun HomeScreen(
             }
         }
 
-        // 2. Cash Flow
         item {
-            CashFlowSummaryCard(
-                incomeCents = state.periodIncomeCents,
-                expenseCents = state.periodExpenseCents,
-                currency = state.primaryCurrency,
-                rangeLabel = state.activePeriodLabel,
-                privacyMode = state.privacyMode,
-                onShowMore = { onOpenStatsTab(StatsTab.CASH_FLOW) },
-            )
-        }
-
-        // 3. Period to Period Comparison
-        item {
-            PeriodComparisonCard(
+            AccountsCard(
                 state = state,
-                onShowMore = { onOpenStatsTab(StatsTab.SPENDING) },
+                onSelect = onSelectSingleAccount,
+                onToggle = onToggleAccount,
+                onClear = onClearAccounts,
+                onAdd = onAddAccountClick,
+                onEdit = onEditAccountClick,
+                onManage = onManageAccountsClick,
             )
         }
 
-        // 4. Balance Trend
         item {
-            BalanceOverviewCard(
-                state = state,
-                onShowMore = { onOpenStatsTab(StatsTab.BALANCE) },
-            )
+            val left = state.periodIncomeCents - state.periodExpenseCents
+            WalletDashboardCard(
+                title = "In & out",
+                subtitle = state.activePeriodLabel,
+                onClick = { onOpenStatsTab(StatsTab.IN_AND_OUT) },
+                trailing = {
+                    Text(
+                        text = "${formatMoney(kotlin.math.abs(left), state.primaryCurrency, state.privacyMode)} ${if (left >= 0L) "left" else "over"}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (left >= 0L) WalletIncomeGreen else WalletExpenseRed,
+                    )
+                },
+            ) { InOutBars(state) }
         }
 
-        // 5. Expenses Structure
-        item {
-            SpendingStructureCard(
-                state = state,
-                onShowMore = { onOpenStatsTab(StatsTab.SPENDING) },
-            )
-        }
-
-        // 6. The Nature of Spending
-        item {
-            NatureOfSpendingCard(
-                state = state,
-                onShowMore = { onOpenStatsTab(StatsTab.SPENDING) },
-            )
-        }
-
-        // 7. Budgets Snapshot (if any exist)
         if (state.walletBudgets.isNotEmpty()) {
             item {
                 BudgetsPreviewCard(
@@ -206,7 +168,36 @@ fun HomeScreen(
             }
         }
 
-        // 8. Last Records
+        if (state.plannedPayments.isNotEmpty()) {
+            item {
+                WalletDashboardCard(title = "Coming up", onClick = onOpenPlanning) {
+                    state.plannedPayments.sortedBy { it.date }.take(3).forEach { p ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                formatShortDate(p.date),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(92.dp),
+                            )
+                            Text(
+                                p.counterparty.ifBlank { p.purpose },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                formatMoney(p.amountCents, state.primaryCurrency, state.privacyMode, showPlus = true),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (p.amountCents >= 0L) WalletIncomeGreen else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             val categoriesById = remember(state.categories) { state.categories.associateBy { it.id } }
             val splitLinksByUuid = remember(state.splitTransferLinks) { state.splitTransferLinks.associateBy { it.splitUuid } }
@@ -227,418 +218,6 @@ fun HomeScreen(
 }
 
 @Composable
-private fun MyAccountsCard(
-    accounts: List<Account>,
-    bankConnections: List<de.girocrab.wallet.core.BankConnection>,
-    manualAccountIds: Set<Long>,
-    trackedPositions: List<de.girocrab.wallet.investments.TrackedPosition>,
-    archivedCount: Int,
-    selectedAccountIds: Set<Long>,
-    privacyMode: Boolean,
-    onSelectSingleAccount: (Long) -> Unit,
-    onToggleAccount: (Long) -> Unit,
-    onClearAccounts: () -> Unit,
-    onAddAccountClick: () -> Unit,
-    onEditAccountClick: (Account) -> Unit,
-    onOpenRecords: () -> Unit,
-    onManageAccountsClick: () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val singleSelected = if (selectedAccountIds.size == 1) {
-        accounts.firstOrNull { it.id in selectedAccountIds }
-    } else {
-        null
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "My Accounts",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-
-            // 3-column grid of account tiles
-            val tiles: List<Account?> = accounts + listOf(null) // null = "+ Add" tile
-            tiles.chunked(3).forEachIndexed { rowIdx, rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowItems.forEachIndexed { colIdx, account ->
-                        val globalIdx = rowIdx * 3 + colIdx
-                        if (account != null) {
-                            val isSelected = account.id in selectedAccountIds
-                            val tileColor = accountTileColor(account, globalIdx)
-                            val nowSec = nowMillis() / 1000L
-                            val isBankSynced = account.connectionId != null || account.id !in manualAccountIds
-                            val accPositions = trackedPositions.filter { it.accountId == account.id }
-                            val statusLightColor: Color? = when {
-                                isBankSynced -> {
-                                    val connSync = bankConnections.firstOrNull { it.id == account.connectionId }?.lastSyncUnix ?: 0L
-                                    val fetched = maxOf(account.lastFetchUnix ?: 0L, connSync)
-                                    when {
-                                        fetched <= 0L -> Color(0xFFFF5252) // red: never synced
-                                        nowSec - fetched <= 3 * 86_400L -> Color(0xFF69F0AE) // green: fresh
-                                        else -> Color(0xFFFFCA28) // amber: stale
-                                    }
-                                }
-                                accPositions.isNotEmpty() -> {
-                                    val latest = accPositions.maxOfOrNull { it.updatedUnix } ?: 0L
-                                    if (latest > 0L && nowSec - latest <= 3 * 86_400L) {
-                                        Color(0xFF69F0AE)
-                                    } else {
-                                        Color(0xFFFFCA28)
-                                    }
-                                }
-                                else -> null
-                            }
-                            AccountTile(
-                                account = account,
-                                tileColor = tileColor,
-                                statusLightColor = statusLightColor,
-                                isSelected = isSelected,
-                                dimmed = selectedAccountIds.isNotEmpty() && !isSelected,
-                                privacyMode = privacyMode,
-                                onClick = { onSelectSingleAccount(account.id) },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onToggleAccount(account.id)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            AddAccountTile(
-                                onClick = onAddAccountClick,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    repeat(3 - rowItems.size) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-
-            if (selectedAccountIds.isNotEmpty()) {
-                val n = selectedAccountIds.size
-                Surface(
-                    onClick = onClearAccounts,
-                    shape = RoundedCornerShape(20.dp),
-                    color = WalletEmerald.copy(alpha = 0.14f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "$n selected account${if (n == 1) "" else "s"}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = WalletEmerald,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear selection",
-                            tint = WalletEmerald,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Card footer: Account Detail / Manage on the left, Records on the right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = {
-                        if (singleSelected != null) {
-                            onEditAccountClick(singleSelected)
-                        } else {
-                            onManageAccountsClick()
-                        }
-                    },
-                ) {
-                    Text(
-                        text = if (singleSelected != null) "ACCOUNT DETAIL" else "MANAGE",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                TextButton(onClick = onOpenRecords) {
-                    Text(
-                        text = if (selectedAccountIds.isEmpty()) "RECORDS" else "RECORDS (${selectedAccountIds.size})",
-                        fontWeight = FontWeight.Bold,
-                        color = WalletEmerald,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = WalletEmerald,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AccountTile(
-    account: Account,
-    tileColor: Color,
-    statusLightColor: Color?,
-    isSelected: Boolean,
-    dimmed: Boolean,
-    privacyMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (dimmed) {
-        lerp(tileColor, MaterialTheme.colorScheme.surface, 0.62f)
-    } else {
-        tileColor
-    }
-    Box(modifier = modifier) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = bg,
-            shadowElevation = when {
-                isSelected -> 4.dp
-                dimmed -> 0.dp
-                else -> 1.dp
-            },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = accountKindIcon(account.kind),
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = account.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.94f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Text(
-                    text = formatMoney(account.balanceCents, account.currency, privacyMode),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (statusLightColor != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 3.dp, y = (-3).dp)
-                    .size(13.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(statusLightColor),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddAccountTile(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(50.dp),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Add account",
-                tint = WalletEmerald,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = "Add",
-                style = MaterialTheme.typography.labelSmall,
-                color = WalletEmerald,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BalanceOverviewCard(
-    state: WalletUiState,
-    onShowMore: () -> Unit,
-) {
-    val title = when (state.selectedAccountIds.size) {
-        0 -> "Balance Trend"
-        1 -> state.accounts.firstOrNull { it.id in state.selectedAccountIds }?.name ?: "Balance Trend"
-        else -> "Selected (${state.selectedAccountIds.size} accounts)"
-    }
-    WalletDashboardCard(
-        title = title,
-        subtitle = state.activePeriodLabel,
-        trailing = {
-            TextButton(onClick = onShowMore) {
-                Text("Show more")
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-        },
-    ) {
-        Text(
-            text = formatMoney(state.totalBalanceCents, state.primaryCurrency, state.privacyMode),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(8.dp))
-        BalanceTrendChart(
-            points = state.dayBalances,
-            privacyMode = state.privacyMode,
-            currency = state.primaryCurrency,
-        )
-    }
-}
-
-@Composable
-private fun CashFlowSummaryCard(
-    incomeCents: Long,
-    expenseCents: Long,
-    currency: String,
-    rangeLabel: String,
-    privacyMode: Boolean,
-    onShowMore: () -> Unit,
-) {
-    val net = incomeCents - expenseCents
-    val maxFlow = maxOf(incomeCents, expenseCents, 1L).toFloat()
-
-    WalletDashboardCard(
-        title = "Cash Flow",
-        subtitle = rangeLabel,
-        onClick = onShowMore,
-        trailing = {
-            Text(
-                text = formatMoney(net, currency, privacyMode, showPlus = true),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (net >= 0) WalletIncomeGreen else WalletExpenseRed,
-            )
-        },
-    ) {
-        FlowBarRow(
-            label = "Income",
-            amountText = formatMoney(incomeCents, currency, privacyMode),
-            progress = (incomeCents / maxFlow).coerceIn(0f, 1f),
-            color = WalletIncomeGreen,
-        )
-        Spacer(Modifier.height(10.dp))
-        FlowBarRow(
-            label = "Expenses",
-            amountText = formatMoney(-expenseCents, currency, privacyMode),
-            progress = (expenseCents / maxFlow).coerceIn(0f, 1f),
-            color = WalletExpenseRed,
-        )
-        Spacer(Modifier.height(4.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onShowMore) {
-                Text("Show more")
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlowBarRow(
-    label: String,
-    amountText: String,
-    progress: Float,
-    color: Color,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = amountText,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
-    }
-}
-
-@Composable
 fun PeriodComparisonCard(
     state: WalletUiState,
     onShowMore: (() -> Unit)? = null,
@@ -647,13 +226,13 @@ fun PeriodComparisonCard(
     val series = state.periodComparison.forMetric(metric)
 
     WalletDashboardCard(
-        title = "Period to Period Comparison",
+        title = "Compared with before",
         subtitle = state.activePeriodLabel,
         onClick = onShowMore,
         trailing = if (onShowMore != null) {
             {
                 TextButton(onClick = onShowMore) {
-                    Text("Show more")
+                    Text("All records")
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
@@ -661,7 +240,6 @@ fun PeriodComparisonCard(
             null
         },
     ) {
-        // Segmented toggle: Cash flow | Expenses | Income
         WalletSegmentedToggle(
             options = ComparisonMetric.entries.map { it.label },
             selectedIndex = ComparisonMetric.entries.indexOf(metric).coerceAtLeast(0),
@@ -670,14 +248,13 @@ fun PeriodComparisonCard(
 
         Spacer(Modifier.height(6.dp))
 
-        // 3-line legend: Blue (Current), Rose (Previous), Yellow (Last year)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ComparisonLegendItem("Current", series.currentTotalCents, ComparisonBlue, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
-            ComparisonLegendItem("Previous", series.previousTotalCents, ComparisonRose, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
-            ComparisonLegendItem("Last year", series.lastYearTotalCents, ComparisonYellow, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem("Now", series.currentTotalCents, ComparisonNow, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem("Before", series.previousTotalCents, ComparisonBefore, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem("A year ago", series.lastYearTotalCents, ComparisonYearAgo, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(8.dp))
@@ -723,173 +300,6 @@ private fun ComparisonLegendItem(
 }
 
 @Composable
-fun NatureOfSpendingCard(
-    state: WalletUiState,
-    onShowMore: (() -> Unit)? = null,
-) {
-    val nature = state.spendingNature
-    val total = nature.totalCents.coerceAtLeast(1L).toFloat()
-    val needsShare = nature.needsCents / total
-    val wantsShare = nature.wantsCents / total
-    val savingsShare = nature.savingsCents / total
-
-    WalletDashboardCard(
-        title = "The Nature of Spending",
-        subtitle = "Needs · Wants · Savings",
-        onClick = onShowMore,
-        trailing = if (onShowMore != null) {
-            {
-                TextButton(onClick = onShowMore) {
-                    Text("Show more")
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-            }
-        } else {
-            null
-        },
-    ) {
-        if (nature.totalCents == 0L) {
-            Text(
-                text = "No spending recorded in this period",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            // 3-segment stacked bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (needsShare > 0.01f) {
-                    Box(modifier = Modifier.weight(needsShare).fillMaxSize().background(WalletTransferBlue))
-                }
-                if (wantsShare > 0.01f) {
-                    Box(modifier = Modifier.weight(wantsShare).fillMaxSize().background(WalletAmber))
-                }
-                if (savingsShare > 0.01f) {
-                    Box(modifier = Modifier.weight(savingsShare).fillMaxSize().background(WalletEmerald))
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            NatureRow("Needs", nature.needsCents, needsShare, WalletTransferBlue, state.primaryCurrency, state.privacyMode)
-            Spacer(Modifier.height(6.dp))
-            NatureRow("Wants", nature.wantsCents, wantsShare, WalletAmber, state.primaryCurrency, state.privacyMode)
-            Spacer(Modifier.height(6.dp))
-            NatureRow("Savings & Investments", nature.savingsCents, savingsShare, WalletEmerald, state.primaryCurrency, state.privacyMode)
-        }
-    }
-}
-
-@Composable
-private fun NatureRow(
-    label: String,
-    cents: Long,
-    share: Float,
-    color: Color,
-    currency: String,
-    privacyMode: Boolean,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(8.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-        }
-        Text(
-            text = "${formatMoney(cents, currency, privacyMode)} (${(share * 100).toInt()}%)",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun SpendingStructureCard(
-    state: WalletUiState,
-    onShowMore: () -> Unit,
-) {
-    WalletDashboardCard(
-        title = "Expenses Structure",
-        subtitle = state.activePeriodLabel,
-        onClick = onShowMore,
-        trailing = {
-            TextButton(onClick = onShowMore) {
-                Text("Show more")
-                Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-        },
-    ) {
-        if (state.spendingByCategory.isEmpty()) {
-            Text(
-                text = "No expenses in this period",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SpendingDonutChart(
-                    items = state.spendingByCategory,
-                    totalCents = state.spendingByCategory.sumOf { it.amountCents },
-                    currency = state.primaryCurrency,
-                    privacyMode = state.privacyMode,
-                    size = 132.dp,
-                    strokeWidth = 20.dp,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.spendingByCategory.take(4).forEach { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(parseHexColor(item.colorHex)),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                text = "${(item.share * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun BudgetsPreviewCard(
     state: WalletUiState,
     onClick: () -> Unit,
@@ -897,7 +307,6 @@ private fun BudgetsPreviewCard(
 ) {
     WalletDashboardCard(
         title = "Budgets",
-        subtitle = "Month starts day ${state.monthStartDay}",
         onClick = onClick,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -959,11 +368,10 @@ private fun LastRecordsCard(
     onCategoryIconClick: (Booking) -> Unit,
 ) {
     WalletDashboardCard(
-        title = "Last Records",
-        subtitle = "Latest activity",
+        title = "Latest records",
         trailing = {
             TextButton(onClick = onShowMore) {
-                Text("Show more")
+                Text("All records")
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         },
@@ -998,6 +406,110 @@ private fun LastRecordsCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AccountsCard(
+    state: WalletUiState,
+    onSelect: (Long) -> Unit,
+    onToggle: (Long) -> Unit,
+    onClear: () -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (Account) -> Unit,
+    onManage: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val selected = state.selectedAccountIds
+    var showAll by remember { mutableStateOf(false) }
+    val visible = if (showAll) state.accounts else state.accounts.filterIndexed { i, a -> i < 5 || a.id in selected }
+    WalletDashboardCard(
+        title = "Accounts",
+        trailing = {
+            Row {
+                if (selected.isEmpty()) {
+                    TextButton(onClick = onManage) { Text("Manage") }
+                } else {
+                    selected.singleOrNull()?.let { id -> state.accounts.firstOrNull { it.id == id } }?.let { account ->
+                        TextButton(onClick = { onEdit(account) }) { Text("Edit") }
+                    }
+                    TextButton(onClick = onClear) { Text("Show all") }
+                }
+            }
+        },
+    ) {
+        visible.forEach { account ->
+            val isSelected = account.id in selected
+            val color = accountTileColor(account, state.accounts.indexOf(account))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) WalletEmerald.copy(alpha = 0.12f) else Color.Transparent)
+                    .combinedClickable(
+                        onClick = { onSelect(account.id) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggle(account.id)
+                        },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isSelected) Icons.Rounded.CheckCircle else accountKindIcon(account.kind),
+                        contentDescription = if (isSelected) "Selected" else null,
+                        tint = color,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    syncHint(state, account)?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    formatMoney(account.balanceCents, account.currency, state.privacyMode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onAdd) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add account")
+            }
+            if (state.accounts.size > 5) {
+                TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Show fewer" else "Show all ${state.accounts.size}") }
+            }
+        }
+    }
+}
+
+/** Says something only if a balance may be out of date. */
+private fun syncHint(state: WalletUiState, account: Account): String? {
+    val now = nowMillis() / 1000L
+    val positions = state.trackedPositions.filter { it.accountId == account.id }
+    val updated = when {
+        account.connectionId != null || account.id !in state.manualAccountIds ->
+            maxOf(account.lastFetchUnix ?: 0L, state.bankConnections.firstOrNull { it.id == account.connectionId }?.lastSyncUnix ?: 0L)
+        positions.isNotEmpty() -> positions.maxOf { it.updatedUnix }
+        else -> return null
+    }
+    val days = (now - updated) / 86_400L
+    return when {
+        updated <= 0L -> "Not synced yet"
+        days > 3L -> "Last updated $days days ago"
+        else -> null
+    }
+}
+
 @Composable
 fun WalletDashboardCard(
     title: String,
@@ -1009,18 +521,18 @@ fun WalletDashboardCard(
     val mod = if (onClick != null) {
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     } else {
         Modifier.fillMaxWidth()
     }
     Card(
         modifier = mod,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

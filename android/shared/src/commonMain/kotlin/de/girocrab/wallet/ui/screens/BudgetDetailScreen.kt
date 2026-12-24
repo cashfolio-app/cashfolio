@@ -2,7 +2,6 @@ package de.girocrab.wallet.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,12 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -52,7 +46,6 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import de.girocrab.wallet.ui.components.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,19 +74,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.model.BudgetAnalysisSnapshot
 import de.girocrab.wallet.model.BudgetCumulativePoint
-import de.girocrab.wallet.model.BudgetPeriod
 import de.girocrab.wallet.model.BudgetPeriodBar
 import de.girocrab.wallet.model.BudgetTrackStatus
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.format
-import de.girocrab.wallet.ui.components.SpendingDonutChart
+import de.girocrab.wallet.ui.components.TopAppBar
+import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatCompactAmount
 import de.girocrab.wallet.ui.components.formatMoney
@@ -107,11 +98,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
-private val statusDateFmt = DatePattern("MMM d, yyyy")
 private val shortAxisDateFmt = DatePattern("d MMM")
-
-private fun formatStatusDate(iso: String): String =
-    runCatching { LocalDate.parse(iso.take(10)).format(statusDateFmt) }.getOrDefault(iso.take(10))
 
 private fun formatAxisDate(iso: String): String =
     runCatching { LocalDate.parse(iso.take(10)).format(shortAxisDateFmt) }.getOrDefault(iso.take(10))
@@ -123,9 +110,9 @@ private fun statusColor(status: BudgetTrackStatus): Color = when (status) {
 }
 
 private fun statusLabel(status: BudgetTrackStatus): String = when (status) {
-    BudgetTrackStatus.ON_TRACK -> "On Track"
-    BudgetTrackStatus.TRENDING_OVER -> "Trending Over"
-    BudgetTrackStatus.OVER_BUDGET -> "Over Budget"
+    BudgetTrackStatus.ON_TRACK -> "On track"
+    BudgetTrackStatus.TRENDING_OVER -> "Spending fast"
+    BudgetTrackStatus.OVER_BUDGET -> "Over budget"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -254,9 +241,8 @@ fun BudgetDetailContent(
                                     coroutineScope.launch { pagerState.animateScrollToPage(1) }
                                 },
                                 text = {
-                                    val count = snapshot?.matchingBookings?.size
                                     Text(
-                                        text = if (count != null) "Records ($count)" else "Records",
+                                        text = "Records",
                                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selectedTab == 1) WalletEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -301,7 +287,6 @@ fun BudgetDetailContent(
                                     budget = budget,
                                     snapshot = current,
                                     state = state,
-                                    periodOffset = periodOffset,
                                     privacyMode = state.privacyMode,
                                 )
                             } else {
@@ -378,7 +363,6 @@ private fun BudgetOverviewTab(
     budget: WalletBudgetStatus,
     snapshot: BudgetAnalysisSnapshot,
     state: WalletUiState,
-    periodOffset: Int,
     privacyMode: Boolean,
 ) {
     LazyColumn(
@@ -386,7 +370,6 @@ private fun BudgetOverviewTab(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Budget Summary Card
         item(key = "summary") {
             BudgetSummaryCard(
                 budget = budget,
@@ -394,7 +377,13 @@ private fun BudgetOverviewTab(
                 privacyMode = privacyMode,
             )
         }
-        // 2. Spend Breakdown Card
+        item(key = "cumulative") {
+            ForecastedCumulativeCard(
+                budget = budget,
+                snapshot = snapshot,
+                privacyMode = privacyMode,
+            )
+        }
         item(key = "breakdown") {
             SpendBreakdownCard(
                 budget = budget,
@@ -403,26 +392,8 @@ private fun BudgetOverviewTab(
                 privacyMode = privacyMode,
             )
         }
-        // 3. Forecasted Spend Breakdown Card
-        item(key = "forecast_breakdown") {
-            ForecastedSpendBreakdownCard(
-                budget = budget,
-                snapshot = snapshot,
-                periodOffset = periodOffset,
-                privacyMode = privacyMode,
-            )
-        }
-        // 4. Spend Trend Card
         item(key = "trend") {
             SpendTrendCard(
-                budget = budget,
-                snapshot = snapshot,
-                privacyMode = privacyMode,
-            )
-        }
-        // 5. Forecasted Spend Cumulative Chart
-        item(key = "cumulative") {
-            ForecastedCumulativeCard(
                 budget = budget,
                 snapshot = snapshot,
                 privacyMode = privacyMode,
@@ -437,9 +408,9 @@ private fun DetailCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -452,48 +423,6 @@ private fun DetailCard(
     }
 }
 
-@Composable
-private fun DeltaPill(
-    pct: Int?,
-    suffix: String,
-) {
-    if (pct == null) {
-        Text(
-            text = "— $suffix",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
-    val color = when {
-        pct > 0 -> WalletExpenseRed
-        pct < 0 -> WalletEmerald
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val sign = if (pct > 0) "+" else ""
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = color.copy(alpha = 0.14f),
-        ) {
-            Text(
-                text = "$sign$pct%",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = color,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
-        Text(
-            text = suffix,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 @Composable
 private fun BudgetSummaryCard(
@@ -501,202 +430,47 @@ private fun BudgetSummaryCard(
     snapshot: BudgetAnalysisSnapshot,
     privacyMode: Boolean,
 ) {
-    var mode by rememberSaveable(budget.id) { mutableIntStateOf(0) } // 0 = Spent, 1 = Remains
+    fun money(cents: Long) = formatMoney(cents, budget.currency, privacyMode)
     val accent = statusColor(snapshot.trackStatus)
-    val spentRatio = if (budget.amountCents > 0L) {
-        (snapshot.spentCents.toFloat() / budget.amountCents.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val remainsRatio = if (budget.amountCents > 0L) {
-        (snapshot.remainingCents.coerceAtLeast(0L).toFloat() / budget.amountCents.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val elapsedRatio = (snapshot.daysElapsed.toFloat() / snapshot.totalDays.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-    val forecastRatio = if (budget.amountCents > 0L) {
-        (snapshot.forecastedTotalCents.toFloat() / budget.amountCents.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val spentRatio = (snapshot.spentCents.toFloat() / budget.amountCents.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val daysLeft = snapshot.totalDays - snapshot.daysElapsed
+    val over = snapshot.remainingCents < 0L
 
     DetailCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${budget.period.label} Budget: ${formatMoney(budget.amountCents, budget.currency, privacyMode)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Status as of ${formatStatusDate(snapshot.statusDateIso)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = accent.copy(alpha = 0.14f),
-            ) {
-                Text(
-                    text = statusLabel(snapshot.trackStatus),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = mode == 0,
-                onClick = { mode = 0 },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                label = { Text("Spent") },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (over) "Over budget by" else "Left to spend",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            SegmentedButton(
-                selected = mode == 1,
-                onClick = { mode = 1 },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text("Remains") },
-            )
+            Text(statusLabel(snapshot.trackStatus), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = accent)
         }
-
-        // Primary Spent / Remains bar
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val primaryLabel = if (mode == 0) {
-                    "Spent"
-                } else if (snapshot.remainingCents >= 0L) {
-                    "Remaining"
-                } else {
-                    "Over budget by"
-                }
-                val primaryAmt = if (mode == 0) {
-                    snapshot.spentCents
-                } else {
-                    abs(snapshot.remainingCents)
-                }
-                val primaryPct = if (budget.amountCents > 0L) {
-                    if (mode == 0) {
-                        ((snapshot.spentCents.toDouble() / budget.amountCents.toDouble()) * 100.0).roundToInt()
-                    } else {
-                        ((snapshot.remainingCents.toDouble() / budget.amountCents.toDouble()) * 100.0).roundToInt()
-                    }
-                } else {
-                    0
-                }
-                Text(
-                    text = primaryLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = formatMoney(primaryAmt, budget.currency, privacyMode),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (mode == 1 && snapshot.remainingCents < 0L) WalletExpenseRed else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "($primaryPct%)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            LinearProgressIndicator(
-                progress = { if (mode == 0) spentRatio else remainsRatio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp)),
-                color = if (mode == 0) accent else if (snapshot.remainingCents >= 0L) WalletEmerald else WalletExpenseRed,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-
-        // Elapsed-days bar
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Elapsed time",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Day ${snapshot.daysElapsed} of ${snapshot.totalDays}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { elapsedRatio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = WalletTransferBlue.copy(alpha = 0.75f),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-
-        // Forecasted spend bar
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Forecasted spend",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = formatMoney(snapshot.forecastedTotalCents, budget.currency, privacyMode),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { forecastRatio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = accent.copy(alpha = 0.85f),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            )
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-        val dayWord = if (snapshot.daysElapsed == 1) "day" else "days"
-        Text(
-            text = "${formatMoney(snapshot.avgDailyCents, budget.currency, privacyMode)} average daily spending after ${snapshot.daysElapsed} $dayWord",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        BigAmount(money(abs(snapshot.remainingCents)), if (over) WalletExpenseRed else MaterialTheme.colorScheme.onSurface)
+        LinearProgressIndicator(
+            progress = { spentRatio },
+            modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+            color = accent,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
+        Hint("${money(snapshot.spentCents)} of ${money(budget.amountCents)} spent")
+        if (daysLeft > 0) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (!over) {
+                SummaryLine("$daysLeft ${if (daysLeft == 1) "day" else "days"} to go", "${money(snapshot.remainingCents / daysLeft)} a day")
+            }
+            SummaryLine("So far", "${money(snapshot.avgDailyCents)} a day")
+            if (snapshot.plannedCents > 0L) SummaryLine("Known payments ahead", money(snapshot.plannedCents))
+            SummaryLine("Expected in the end", money(snapshot.forecastedTotalCents), accent)
+        }
+    }
+}
+
+@Composable
+private fun SummaryLine(label: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
@@ -707,421 +481,55 @@ private fun SpendBreakdownCard(
     categoriesById: Map<Long, de.girocrab.wallet.core.Category>,
     privacyMode: Boolean,
 ) {
-    var mode by rememberSaveable(budget.id) { mutableIntStateOf(0) } // 0 = Categories, 1 = Labels
-    var drilledParentId by remember(budget.id, snapshot.periodStartIso) { mutableStateOf<Long?>(null) }
-    var selectedSliceId by remember(budget.id, mode, drilledParentId, snapshot.periodStartIso) { mutableStateOf<Long?>(null) }
-
-    val drilledParent = drilledParentId?.let { categoriesById[it] }
-    val drilledParentSlice = drilledParentId?.let { pid -> snapshot.categorySlices.firstOrNull { it.categoryId == pid } }
-    val drilledParentName = drilledParent?.editName?.ifBlank { drilledParent.name } ?: drilledParentSlice?.name
-    val activeSlices = when {
-        mode == 1 -> snapshot.labelSlices
-        drilledParentId != null -> snapshot.subcategorySlicesByParentId[drilledParentId].orEmpty()
+    var byLabel by rememberSaveable(budget.id) { mutableStateOf(false) }
+    var parentId by remember(budget.id, snapshot.periodStartIso) { mutableStateOf<Long?>(null) }
+    val parentName = parentId?.let { id -> categoriesById[id]?.editName ?: snapshot.categorySlices.firstOrNull { it.categoryId == id }?.name }
+    val slices = when {
+        byLabel -> snapshot.labelSlices
+        parentId != null -> snapshot.subcategorySlicesByParentId[parentId].orEmpty()
         else -> snapshot.categorySlices
     }
-    val activeTotal = if (mode == 0 && drilledParentId != null) {
-        activeSlices.sumOf { it.amountCents }
-    } else {
-        snapshot.spentCents
-    }
-    val canDrillDeeper = mode == 0 &&
-        drilledParentId == null &&
-        selectedSliceId != null &&
-        snapshot.subcategorySlicesByParentId[selectedSliceId].orEmpty().isNotEmpty()
+    val total = if (parentId == null) snapshot.spentCents else slices.sumOf { it.amountCents }
 
     DetailCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = drilledParentName ?: "Spend Breakdown",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (drilledParentId != null) "Subcategories · Tap a slice or row" else snapshot.periodLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (drilledParentId != null) {
-                TextButton(
-                    onClick = {
-                        drilledParentId = null
-                        selectedSliceId = null
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "All categories",
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("All")
-                }
-            } else {
-                DeltaPill(pct = snapshot.vsPastPeriodPct, suffix = "vs past period to date")
-            }
-        }
-
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = mode == 0,
-                onClick = {
-                    mode = 0
-                    drilledParentId = null
-                    selectedSliceId = null
-                },
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-                label = { Text("Categories") },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = parentName ?: "What you spent it on",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
             )
-            SegmentedButton(
-                selected = mode == 1,
-                onClick = {
-                    mode = 1
-                    drilledParentId = null
-                    selectedSliceId = null
-                },
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text("Labels") },
+            if (parentId != null) TextButton(onClick = { parentId = null }) { Text("All categories") }
+        }
+        if (snapshot.labelSlices.any { it.categoryId != null } && parentId == null) {
+            WalletSegmentedToggle(
+                options = listOf("By category", "By label"),
+                selectedIndex = if (byLabel) 1 else 0,
+                onSelect = { byLabel = it == 1 },
             )
         }
-
-        if (activeSlices.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 20.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "No expenses in this period yet",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (slices.isEmpty()) {
+            Hint("Nothing spent in this period yet.")
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                SpendingDonutChart(
-                    items = activeSlices,
-                    totalCents = activeTotal,
-                    currency = budget.currency,
-                    privacyMode = privacyMode,
-                    size = 176.dp,
-                    strokeWidth = 26.dp,
-                    selectedCategoryId = selectedSliceId,
-                    centerLabel = drilledParentName ?: if (mode == 0) "Total" else "Labeled",
-                    onSliceClick = { slice ->
-                        selectedSliceId = if (selectedSliceId == slice.categoryId) null else slice.categoryId
-                    },
-                    onCenterClick = {
-                        if (selectedSliceId != null) {
-                            selectedSliceId = null
-                        } else if (drilledParentId != null) {
-                            drilledParentId = null
-                        }
-                    },
-                )
-                if (canDrillDeeper) {
-                    OutlinedButton(
-                        onClick = {
-                            drilledParentId = selectedSliceId
-                            selectedSliceId = null
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .height(32.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    ) {
-                        Text("Go deeper", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                activeSlices.forEach { slice ->
-                    val pct = (slice.share * 100f).roundToInt()
-                    val sliceColor = parseHexColor(slice.colorHex)
-                    val isSelected = selectedSliceId != null && selectedSliceId == slice.categoryId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isSelected) sliceColor.copy(alpha = 0.14f) else Color.Transparent,
-                            )
-                            .clickable {
-                                val canDrillSlice = mode == 0 &&
-                                    drilledParentId == null &&
-                                    slice.categoryId != null &&
-                                    snapshot.subcategorySlicesByParentId[slice.categoryId].orEmpty().isNotEmpty()
-                                if (isSelected && canDrillSlice) {
-                                    drilledParentId = slice.categoryId
-                                    selectedSliceId = null
-                                } else {
-                                    selectedSliceId = if (isSelected) null else slice.categoryId
-                                }
-                            }
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(sliceColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (mode == 0) categoryIcon(slice.symbol, slice.name) else Icons.Rounded.Label,
-                                contentDescription = null,
-                                tint = sliceColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = slice.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = formatMoney(slice.amountCents, budget.currency, privacyMode),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "$pct%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(34.dp),
-                            textAlign = TextAlign.End,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ForecastedSpendBreakdownCard(
-    budget: WalletBudgetStatus,
-    snapshot: BudgetAnalysisSnapshot,
-    periodOffset: Int,
-    privacyMode: Boolean,
-) {
-    val periodHeadline = if (periodOffset == 0) {
-        when (budget.period) {
-            BudgetPeriod.MONTHLY -> "THIS MONTH"
-            BudgetPeriod.WEEKLY -> "THIS WEEK"
-            BudgetPeriod.YEARLY -> "THIS YEAR"
-        }
-    } else {
-        snapshot.periodLabel.uppercase()
-    }
-
-    val spentColor = WalletEmerald
-    val plannedColor = WalletAmber
-    val otherColor = WalletTransferBlue
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val markerColor = MaterialTheme.colorScheme.onSurface
-
-    val scaleMax = maxOf(snapshot.forecastedTotalCents, budget.amountCents, 100L).toFloat()
-    val budgetFrac = (budget.amountCents.toFloat() / scaleMax).coerceIn(0f, 1f)
-    val spentFrac = (snapshot.spentCents.toFloat() / scaleMax).coerceIn(0f, 1f)
-    val plannedFrac = (snapshot.plannedCents.toFloat() / scaleMax).coerceIn(0f, (1f - spentFrac).coerceAtLeast(0f))
-    val otherFrac = (snapshot.otherEstimateCents.toFloat() / scaleMax).coerceIn(0f, (1f - spentFrac - plannedFrac).coerceAtLeast(0f))
-
-    DetailCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Forecasted Spend Breakdown",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = periodHeadline,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            DeltaPill(pct = snapshot.vsBudgetPct, suffix = "vs budget")
-        }
-
-        // Stacked horizontal bar with vertical dashed Budget marker
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp),
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val barHeight = 16.dp.toPx()
-                    val barTop = size.height - barHeight - 4.dp.toPx()
-                    val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-
-                    // Track
-                    drawRoundRect(
-                        color = trackColor,
-                        topLeft = Offset(0f, barTop),
-                        size = Size(size.width, barHeight),
-                        cornerRadius = corner,
-                    )
-
-                    // Stacked segments
-                    var xCursor = 0f
-                    if (spentFrac > 0f) {
-                        val w = spentFrac * size.width
-                        drawRoundRect(
-                            color = spentColor,
-                            topLeft = Offset(xCursor, barTop),
-                            size = Size(w, barHeight),
-                            cornerRadius = corner,
-                        )
-                        xCursor += w
-                    }
-                    if (plannedFrac > 0f) {
-                        val w = plannedFrac * size.width
-                        drawRect(
-                            color = plannedColor,
-                            topLeft = Offset(xCursor, barTop),
-                            size = Size(w, barHeight),
-                        )
-                        xCursor += w
-                    }
-                    if (otherFrac > 0f) {
-                        val w = otherFrac * size.width
-                        drawRoundRect(
-                            color = otherColor,
-                            topLeft = Offset(xCursor, barTop),
-                            size = Size(w, barHeight),
-                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                        )
-                    }
-
-                    // Vertical dashed Budget marker
-                    if (budget.amountCents > 0L) {
-                        val markerX = (budgetFrac * size.width).coerceIn(2.dp.toPx(), size.width - 2.dp.toPx())
-                        drawLine(
-                            color = markerColor.copy(alpha = 0.75f),
-                            start = Offset(markerX, 12.dp.toPx()),
-                            end = Offset(markerX, size.height),
-                            strokeWidth = 1.6.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f), 0f),
-                        )
-                    }
-                }
-                if (budget.amountCents > 0L) {
-                    val align = when {
-                        budgetFrac > 0.72f -> Alignment.TopEnd
-                        budgetFrac < 0.28f -> Alignment.TopStart
-                        else -> Alignment.TopCenter
-                    }
-                    Text(
-                        text = "Budget ${formatMoney(budget.amountCents, budget.currency, privacyMode)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(align),
+            ShareBar(slices.map { parseHexColor(it.colorHex) to it.amountCents })
+            Column {
+                slices.forEach { slice ->
+                    val canOpen = !byLabel && parentId == null && snapshot.subcategorySlicesByParentId[slice.categoryId ?: -1L].orEmpty().isNotEmpty()
+                    AmountRow(
+                        name = slice.name,
+                        detail = percent(slice.amountCents, total),
+                        amount = formatMoney(slice.amountCents, budget.currency, privacyMode),
+                        color = parseHexColor(slice.colorHex),
+                        icon = if (byLabel) null else categoryIcon(slice.symbol, slice.name),
+                        onClick = if (canOpen) ({ parentId = slice.categoryId }) else null,
                     )
                 }
             }
         }
-
-        // 3-row breakdown
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ForecastBreakdownRow(
-                dotColor = spentColor,
-                label = "Spent to date",
-                amount = formatMoney(snapshot.spentCents, budget.currency, privacyMode),
-            )
-            ForecastBreakdownRow(
-                dotColor = plannedColor,
-                label = "Planned payments",
-                amount = formatMoney(snapshot.plannedCents, budget.currency, privacyMode),
-            )
-            ForecastBreakdownRow(
-                dotColor = otherColor,
-                label = "Other estimate",
-                amount = formatMoney(snapshot.otherEstimateCents, budget.currency, privacyMode),
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Forecasted total",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = formatMoney(snapshot.forecastedTotalCents, budget.currency, privacyMode),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = statusColor(snapshot.trackStatus),
-                )
-            }
-        }
     }
 }
 
-@Composable
-private fun ForecastBreakdownRow(
-    dotColor: Color,
-    label: String,
-    amount: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = amount,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
+
 
 @Composable
 private fun SpendTrendCard(
@@ -1140,14 +548,9 @@ private fun SpendTrendCard(
         ) {
             Column {
                 Text(
-                    text = "Spend Trend",
+                    text = "Earlier periods",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Last ${bars.size} ${budget.period.label.lowercase()} periods",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             selectedIdx?.let { idx ->
@@ -1185,9 +588,9 @@ private fun SpendTrendCard(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LegendItem(color = WalletEmerald, label = "On Track")
-            LegendItem(color = WalletAmber, label = "Trending Over")
-            LegendItem(color = WalletExpenseRed, label = "Over Budget")
+            LegendItem(color = WalletEmerald, label = "On track")
+            LegendItem(color = WalletAmber, label = "Spending fast")
+            LegendItem(color = WalletExpenseRed, label = "Over budget")
         }
     }
 }
@@ -1337,14 +740,9 @@ private fun ForecastedCumulativeCard(
         ) {
             Column {
                 Text(
-                    text = "Forecasted Spend",
+                    text = "Day by day",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Cumulative spending & projection",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             selectedIdx?.let { idx ->
@@ -1355,7 +753,7 @@ private fun ForecastedCumulativeCard(
                         shape = RoundedCornerShape(8.dp),
                         color = badgeColor.copy(alpha = 0.14f),
                     ) {
-                        val suffix = if (pt.isForecast) " (est.)" else ""
+                        val suffix = if (pt.isForecast) " (expected)" else ""
                         Text(
                             text = "${formatAxisDate(pt.dateIso)}: ${formatMoney(pt.spentCents, budget.currency, privacyMode)}$suffix",
                             style = MaterialTheme.typography.labelSmall,
@@ -1376,7 +774,7 @@ private fun ForecastedCumulativeCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Not enough daily data for cumulative chart",
+                    text = "Not enough data yet",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1397,7 +795,7 @@ private fun ForecastedCumulativeCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LegendItem(color = WalletEmerald, label = "Spent")
-            LegendItem(color = WalletTransferBlue, label = "Forecast")
+            LegendItem(color = WalletTransferBlue, label = "Expected")
             LegendItem(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), label = "Budget")
         }
     }

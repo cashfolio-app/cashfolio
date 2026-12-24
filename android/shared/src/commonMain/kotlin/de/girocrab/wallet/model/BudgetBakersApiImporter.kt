@@ -494,7 +494,7 @@ object BudgetBakersApiImporter {
 
     /**
      * Generates RFC 4180 semicolon-separated Wallet CSV compatible with
-     * [WalletCategoryCatalog.preprocessWalletCsvIfApplicable] and `Vault.importMoneymoneyData`.
+     * [CsvImport.preprocessWalletCsvIfApplicable] and `Vault.importMoneymoneyData`.
      */
     fun recordsToWalletCsv(accountName: String, records: List<BbRecord>): ByteArray {
         val sb = StringBuilder(records.size * 128 + 128)
