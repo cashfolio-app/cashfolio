@@ -140,7 +140,6 @@ fun WalletBottomPeriodBar(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier

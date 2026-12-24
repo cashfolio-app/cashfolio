@@ -147,6 +147,7 @@ data class WalletBudgetStatus(
     val notifyOverBudget: Boolean = false,
     val spentCents: Long = 0L,
     val periodLabel: String = "",
+    val trackStatus: BudgetTrackStatus = BudgetTrackStatus.ON_TRACK,
 ) {
     val remainingCents: Long get() = amountCents - spentCents
     val percent: Double get() = if (amountCents > 0L) (spentCents.toDouble() / amountCents.toDouble()) * 100.0 else 0.0

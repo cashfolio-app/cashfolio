@@ -1250,7 +1250,7 @@ class WalletLogicTest {
 
         val bookings = listOf(
             // Current period matching: 150 EUR + 50 EUR (split part) = 200 EUR
-            booking(1L, "2026-04-02", -150_00L, categoryId = 2L, tags = listOf(tagWork)),
+            booking(1L, "2026-04-02", -150_00L, categoryId = 2L, tags = listOf(tagWork)).copy(counterparty = "Meal Box"),
             booking(2L, "2026-04-05", -80_00L, categoryId = null, splitCount = 2u),
             // Positive income -> ignored
             booking(3L, "2026-04-06", 500_00L, categoryId = 2L),
@@ -1277,6 +1277,13 @@ class WalletLogicTest {
                 id = "p1", kind = de.girocrab.wallet.core.PlannedKind.STANDING_ORDER,
                 accountId = 1L, accountName = "Giro", date = "2026-04-15",
                 counterparty = "Meal Box", counterpartyIban = "", amountCents = -120_00L,
+                purpose = "", rhythmUnit = "M", rhythmInterval = 1u,
+            ),
+            // Never paid from this budget before (rent, for example) -> ignored
+            de.girocrab.wallet.core.PlannedPayment(
+                id = "p3", kind = de.girocrab.wallet.core.PlannedKind.STANDING_ORDER,
+                accountId = 1L, accountName = "Giro", date = "2026-04-16",
+                counterparty = "Landlord", counterpartyIban = "", amountCents = -850_00L,
                 purpose = "", rhythmUnit = "M", rhythmInterval = 1u,
             ),
             // Past/today planned payment -> ignored

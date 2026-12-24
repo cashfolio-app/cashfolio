@@ -159,28 +159,14 @@ fun BankSyncSheet(
         ) {
             // Header
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(WalletEmerald.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountBalance,
-                        contentDescription = null,
-                        tint = WalletEmerald,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Bank Sync",
+                        text = "Banks and investments",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Direct FinTS 3.0 & PSD2 · Encrypted on-device",
+                        text = "Your phone talks to your bank directly",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -213,14 +199,16 @@ fun BankSyncSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Connected Banks (${state.bankConnections.size})",
+                    text = "Your banks",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 TextButton(onClick = { showAddForm = !showAddForm }) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (showAddForm) "Hide Form" else "Add Bank")
+                    if (!showAddForm) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(if (showAddForm) "Cancel" else "Add bank")
                 }
             }
 
@@ -231,7 +219,7 @@ fun BankSyncSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "No bank connections yet. Connect a German FinTS 3.0 bank or an EU PSD2 bank via Enable Banking below.",
+                        text = "None yet. Search for your bank below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(14.dp),
@@ -267,7 +255,7 @@ fun BankSyncSheet(
             if (trackedAccounts.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "Investments & ETFs (${trackedAccounts.size})",
+                    text = "Investments",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -332,26 +320,31 @@ fun BankSyncSheet(
 
             // Add Bank Connection Section (Search-First 2-Step Wizard)
             if (showAddForm) {
-                HorizontalDivider()
-                AddBankWizard(
-                    onBankChosen = { bankChosen = it },
-                    builtinProductIdAvailable = state.fintsBuiltinProductIdAvailable,
-                    hasOwnProductId = state.hasOwnFintsProductId,
-                    psd2State = state.psd2State,
-                    onSaveProductId = onSaveFintsProductId,
-                    onAddFinTs = { name, blz, url, login, pin ->
-                        onAddFinTsConnection(name, blz, url, login, pin)
-                        showAddForm = false
-                    },
-                    onSaveEnableBankingCredentials = onSaveEnableBankingCredentials,
-                    onListPsd2Banks = onListPsd2Banks,
-                    onStartPsd2Enrollment = onStartPsd2Enrollment,
-                    onCompletePsd2Enrollment = { cb ->
-                        onCompletePsd2Enrollment(cb)
-                        showAddForm = false
-                    },
-                    onCancelPsd2Enrollment = onCancelPsd2Enrollment,
-                )
+                Column(
+                    modifier = if (state.bankConnections.isEmpty()) Modifier else Modifier.showWhenOpened(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    HorizontalDivider()
+                    AddBankWizard(
+                        onBankChosen = { bankChosen = it },
+                        builtinProductIdAvailable = state.fintsBuiltinProductIdAvailable,
+                        hasOwnProductId = state.hasOwnFintsProductId,
+                        psd2State = state.psd2State,
+                        onSaveProductId = onSaveFintsProductId,
+                        onAddFinTs = { name, blz, url, login, pin ->
+                            onAddFinTsConnection(name, blz, url, login, pin)
+                            showAddForm = false
+                        },
+                        onSaveEnableBankingCredentials = onSaveEnableBankingCredentials,
+                        onListPsd2Banks = onListPsd2Banks,
+                        onStartPsd2Enrollment = onStartPsd2Enrollment,
+                        onCompletePsd2Enrollment = { cb ->
+                            onCompletePsd2Enrollment(cb)
+                            showAddForm = false
+                        },
+                        onCancelPsd2Enrollment = onCancelPsd2Enrollment,
+                    )
+                }
             }
 
             Spacer(Modifier.height(18.dp))
@@ -368,7 +361,7 @@ private fun FilledSyncAllButton(onClick: () -> Unit) {
     ) {
         Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Sync All", fontWeight = FontWeight.SemiBold)
+        Text("Sync all", fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -521,7 +514,7 @@ private fun ActiveSyncCard(
                         Icon(Icons.Rounded.Key, contentDescription = null, tint = WalletEmerald)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "PIN Required · ${syncState.bankName}",
+                            text = "PIN needed · ${syncState.bankName}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -537,7 +530,7 @@ private fun ActiveSyncCard(
                         value = pin,
                         onValueChange = { pin = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Online Banking PIN / Password") },
+                        label = { Text("PIN or password of your online banking") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
@@ -552,7 +545,7 @@ private fun ActiveSyncCard(
                     ) {
                         Checkbox(checked = savePin, onCheckedChange = { savePin = it })
                         Text(
-                            text = "Save PIN inside encrypted vault",
+                            text = "Remember the PIN (encrypted on this phone)",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -635,7 +628,7 @@ private fun ActiveSyncCard(
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = challenge.title.ifBlank { "Bank Approval Required" },
+                                text = challenge.title.ifBlank { "Your bank asks for approval" },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -692,9 +685,9 @@ private fun ActiveSyncCard(
                                 Text(
                                     text = syncState.statusMessage
                                         ?: if (challenge.kind == ChallengeKind.DECOUPLED_PUSH) {
-                                            "Approve in your banking app — checking automatically…"
+                                            "Approve it in your banking app. CashFolio notices by itself."
                                         } else {
-                                            "Bank is processing your request…"
+                                            "Your bank is working on it…"
                                         },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -717,7 +710,7 @@ private fun ActiveSyncCard(
                                     enabled = !syncState.isPolling,
                                     modifier = Modifier.weight(1.3f),
                                 ) {
-                                    Text("Check Now")
+                                    Text("Check now")
                                 }
                             }
                         }
@@ -727,7 +720,7 @@ private fun ActiveSyncCard(
                                 value = tanInput,
                                 onValueChange = { tanInput = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Enter TAN / Code") },
+                                label = { Text("TAN or code") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(12.dp),
@@ -749,7 +742,7 @@ private fun ActiveSyncCard(
                                     enabled = tanInput.isNotBlank(),
                                     modifier = Modifier.weight(1.3f),
                                 ) {
-                                    Text("Submit TAN")
+                                    Text("Send")
                                 }
                             }
                         }
@@ -766,14 +759,14 @@ private fun ActiveSyncCard(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Open Bank Authorization")
+                                    Text("Open the bank's page")
                                 }
                             }
                             OutlinedTextField(
                                 value = tanInput,
                                 onValueChange = { tanInput = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Paste Redirect URL or Code") },
+                                label = { Text("Paste the address or code") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                             )
@@ -812,7 +805,7 @@ private fun ActiveSyncCard(
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = WalletIncomeGreen)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Sync Complete · ${syncState.bankName}",
+                            text = "Up to date · ${syncState.bankName}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
@@ -851,7 +844,7 @@ private fun ActiveSyncCard(
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = WalletExpenseRed)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Sync Failed · ${syncState.bankName}",
+                            text = "Sync failed · ${syncState.bankName}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -942,12 +935,12 @@ private fun AddBankWizard(
             // STEP 1 — Search Your Bank
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Connect a New Bank",
+                    text = "Add a bank",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Search your bank — we'll automatically choose the best protocol",
+                    text = "CashFolio finds the right way to connect.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -957,7 +950,7 @@ private fun AddBankWizard(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search bank name or BLZ (e.g. ING, DKB, N26, Sparkasse…)") },
+                placeholder = { Text("Bank name or BLZ") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -1000,7 +993,7 @@ private fun AddBankWizard(
                         color = WalletTransferBlue,
                     )
                     Text(
-                        text = "Loading $selectedCountry Open Banking directory…",
+                        text = "Loading banks…",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1066,7 +1059,7 @@ private fun AddBankWizard(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "No banks matched \"$searchQuery\". You can enter a custom FinTS server below.",
+                                text = "No bank found for \"$searchQuery\". You can enter its server below.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(14.dp),
@@ -1144,7 +1137,7 @@ private fun AddBankWizard(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Enter custom FinTS server manually",
+                                text = "Enter a FinTS server myself",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium,
@@ -1180,7 +1173,7 @@ private fun AddBankWizard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = bank?.displayName ?: "Custom FinTS Server",
+                        text = bank?.displayName ?: "Own FinTS server",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1329,7 +1322,7 @@ private fun FinTsStep2Form(
                 value = bankName,
                 onValueChange = { bankName = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Bank Display Name") },
+                label = { Text("Name") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
@@ -1337,7 +1330,7 @@ private fun FinTsStep2Form(
                 value = bankCode,
                 onValueChange = { bankCode = it.filter { ch -> ch.isDigit() }.take(8) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("BLZ / Bank Code (8 digits)") },
+                label = { Text("BLZ (8 digits)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -1346,7 +1339,7 @@ private fun FinTsStep2Form(
                 value = fintsUrl,
                 onValueChange = { fintsUrl = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("FinTS Server URL (optional if known BLZ)") },
+                label = { Text("FinTS server address (optional)") },
                 placeholder = { Text("https://...") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -1366,7 +1359,7 @@ private fun FinTsStep2Form(
             value = loginName,
             onValueChange = { loginName = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Login / Benutzername") },
+            label = { Text("Login name") },
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
         )
@@ -1374,7 +1367,7 @@ private fun FinTsStep2Form(
             value = pin,
             onValueChange = { pin = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("PIN (optional — saved encrypted in vault)") },
+            label = { Text("PIN (optional, stored encrypted)") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
@@ -1498,7 +1491,7 @@ private fun FinTsStep2Form(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = WalletEmerald),
         ) {
-            Text("Connect & Sync", fontWeight = FontWeight.Bold)
+            Text("Connect", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1527,7 +1520,7 @@ private fun ActivePsd2EnrollmentCard(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Complete the bank login in your browser or banking app, then paste the redirected callback URL below.",
+                text = "Log in to your bank. If you do not come back here by yourself, paste the address of the last page below.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1544,13 +1537,13 @@ private fun ActivePsd2EnrollmentCard(
             ) {
                 Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Open Bank Website / App")
+                Text("Open the bank's page")
             }
             OutlinedTextField(
                 value = callbackInput,
                 onValueChange = { callbackInput = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Paste Redirect Callback URL") },
+                label = { Text("Address of the last page") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
@@ -1676,11 +1669,11 @@ private fun Psd2Step2Form(
                         color = Color.White,
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Opening Bank Authorization…", fontWeight = FontWeight.Bold)
+                    Text("Opening your bank…", fontWeight = FontWeight.Bold)
                 } else {
                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Connect via Bank Website / App", fontWeight = FontWeight.Bold)
+                    Text("Connect", fontWeight = FontWeight.Bold)
                 }
             }
         }

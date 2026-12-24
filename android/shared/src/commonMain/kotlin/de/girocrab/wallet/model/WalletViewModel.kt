@@ -4221,6 +4221,13 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                                 spent += abs(tx.amountCents)
                             }
                         }
+                        val (first, last) = BudgetAnalytics.periodBounds(bPeriod, today, startDay, 0)
+                        val expected = BudgetAnalytics.forecastCents(
+                            spentCents = spent,
+                            daysElapsed = daysBetween(first, today).toInt() + 1,
+                            remainingDays = daysBetween(today, last).toInt(),
+                            plannedCents = 0L,
+                        )
                         WalletBudgetStatus(
                             id = b.id,
                             name = b.name,
@@ -4234,6 +4241,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             notifyOverBudget = b.notifyOverBudget,
                             spentCents = spent,
                             periodLabel = bLabel,
+                            trackStatus = BudgetAnalytics.classifyTrackStatus(spent, expected, b.amountCents),
                         )
                     }
                 }

@@ -1,7 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import de.girocrab.wallet.ui.components.Switch
-import de.girocrab.wallet.platform.rememberFilePicker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -72,19 +71,22 @@ import de.girocrab.wallet.investments.PortfolioTracker
 import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.SecuritySearchHit
 import de.girocrab.wallet.investments.TrackedPosition
+import de.girocrab.wallet.platform.SystemBackHandler
 import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.rememberFilePicker
+import de.girocrab.wallet.platform.toCentsOrNull
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
+import de.girocrab.wallet.ui.components.DiscardChanges
+import de.girocrab.wallet.ui.components.Switch
+import de.girocrab.wallet.ui.components.formatDateWithYear
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
 import kotlin.math.roundToLong
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
 @Composable
@@ -104,8 +106,8 @@ fun PortfolioOverviewCard(
     val gainPct = if (totalCost > 0L) (totalGain.toDouble() / totalCost.toDouble()) * 100.0 else 0.0
 
     WalletDashboardCard(
-        title = "Investments & ETFs",
-        subtitle = "Cash: ${formatMoney(availableCashCents, currency, privacyMode)} · ${positions.size} ETF/stock${if (positions.size == 1) "" else "s"}",
+        title = "Investments",
+        subtitle = "Including ${formatMoney(availableCashCents, currency, privacyMode)} cash",
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
@@ -120,14 +122,14 @@ fun PortfolioOverviewCard(
                     }
                 }
                 TextButton(onClick = onManagePositions) {
-                    Text(if (positions.isEmpty()) "+ Add ETF" else "Manage")
+                    Text(if (positions.isEmpty()) "Add" else "Manage")
                 }
             }
         },
     ) {
         if (positions.isEmpty()) {
             Text(
-                text = "Add your ETFs or stocks by ISIN or ticker to track live prices & portfolio gain/loss.",
+                text = "Add your ETFs and stocks to see what they are worth today.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -285,7 +287,24 @@ fun PortfolioSheet(
     val holdingsValue = positions.sumOf { it.marketValueCents }
     val totalValue = availableCashCents + holdingsValue
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    // Choosing a security is a step of its own, back returns to the search
+    val typed = pickedHit != null && (sharesText.isNotBlank() || buyPriceText.isNotBlank() || totalBuyText.isNotBlank())
+    var askDiscard by remember { mutableStateOf(false) }
+    val clearPick = {
+        pickedHit = null
+        sharesText = ""
+        buyPriceText = ""
+        totalBuyText = ""
+        askDiscard = false
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = pickedHit == null),
+    ) {
+        SystemBackHandler(enabled = pickedHit != null && !typed, onBack = clearPick)
+        DiscardChanges(typed, askDiscard, { askDiscard = it }, clearPick)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -305,41 +324,22 @@ fun PortfolioSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Live ETF & Stock Tracker · Updates account balance",
+                        text = "ETFs and stocks",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { csvPicker.launch() },
-                        enabled = !isRefreshing,
-                    ) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("CSV")
-                    }
-                    OutlinedButton(
-                        onClick = { onRefreshPrices(account.id) },
-                        enabled = !isRefreshing && positions.isNotEmpty(),
-                    ) {
+                if (positions.isNotEmpty()) {
+                    TextButton(onClick = { onRefreshPrices(account.id) }, enabled = !isRefreshing) {
                         if (isRefreshing) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(4.dp))
-                        Text("Prices")
+                        Text("Update prices")
                     }
                 }
-            }
-
-            csvStatusMsg?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = WalletExpenseRed,
-                )
             }
 
             // Available Cash + Holdings Summary Banner
@@ -354,7 +354,7 @@ fun PortfolioSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Available Cash (tap to edit)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Cash · tap to change", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = formatMoney(availableCashCents, account.currency, privacyMode),
                             style = MaterialTheme.typography.titleMedium,
@@ -369,7 +369,7 @@ fun PortfolioSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Holdings · Total ${formatMoney(totalValue, account.currency, privacyMode)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Invested", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = formatMoney(holdingsValue, account.currency, privacyMode),
                             style = MaterialTheme.typography.titleMedium,
@@ -379,8 +379,167 @@ fun PortfolioSheet(
                 }
             }
 
+            Text("Your investments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (positions.isEmpty()) {
+                Text(
+                    text = "None yet. Search below to add the first one.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                positions.forEach { p ->
+                    val posTrades = trades
+                        .filter { it.accountId == account.id && it.symbol.equals(p.symbol, ignoreCase = true) }
+                        .sortedByDescending { it.dateIso }
+                    var showTrades by remember(p.id) { mutableStateOf(false) }
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showTrades = !showTrades },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = "${p.symbol} · ${formatDecimal(p.shares, 4).trimEnd('0').trimEnd('.')} × ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
+                                            if (p.currency != account.currency) " (≈ ${formatMoney(p.lastPriceEurCents, account.currency, privacyMode)})" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (p.costBasisCents > 0L) {
+                                        val up = p.gainLossCents >= 0L
+                                        Text(
+                                            text = "${formatMoney(p.gainLossCents, account.currency, privacyMode, showPlus = true)} (${formatDecimal(p.gainLossPercent, 1, plus = true) + "%"})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (up) WalletIncomeGreen else WalletExpenseRed,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (posTrades.isNotEmpty()) {
+                                            "${posTrades.size} trade${if (posTrades.size == 1) "" else "s"} · ${if (showTrades) "tap to hide" else "tap for history"}"
+                                        } else {
+                                            if (showTrades) "tap to hide details" else "tap for details"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WalletEmerald,
+                                    )
+                                }
+                                Text(
+                                    text = formatMoney(p.marketValueCents, account.currency, privacyMode),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Icon(
+                                    imageVector = if (showTrades) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showTrades) "Collapse" else "Expand",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                                )
+                                // Positions with linked trade transactions can only be removed by deleting their trades
+                                if (posTrades.isEmpty()) {
+                                    IconButton(
+                                        onClick = { confirmingDeletePosition = p },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                            // Buy / Sell right below the ETF header so they always stay visually attached to this ETF
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { tradingPosition = p to true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = WalletIncomeGreen),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp),
+                                ) {
+                                    Text("Buy ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = { tradingPosition = p to false },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WalletExpenseRed),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp),
+                                ) {
+                                    Text("Sell ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (showTrades) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                if (posTrades.isEmpty()) {
+                                    Text(
+                                        text = "Added ${p.purchaseDate.ifBlank { "earlier" }} · Avg buy: ${formatMoney(p.avgBuyPriceCents, account.currency, privacyMode)} · Total cost: ${formatMoney(p.costBasisCents, account.currency, privacyMode)}\n(Pre-existing holding without individual trade history—future buys/sells will appear here.)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    posTrades.forEach { tr ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { editingTrade = tr }
+                                                .padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${if (tr.isBuy) "Buy" else "Sell"} ${formatDecimal(tr.shares, 4).trimEnd('0').trimEnd('.')} · ${formatDateWithYear(tr.dateIso)}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (tr.isBuy) WalletIncomeGreen else WalletExpenseRed,
+                                                )
+                                                Text(
+                                                    text = formatMoney(tr.totalCents, account.currency, privacyMode) +
+                                                        if (tr.bookingId != null) " · In your records" else "",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { editingTrade = tr },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit trade", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                            }
+                                            IconButton(
+                                                onClick = { confirmingDeleteTrade = tr },
+                                                modifier = Modifier.size(30.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete trade", tint = WalletExpenseRed, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider()
+
             // Add new ETF / Stock search
-            Text("Add ETF or Stock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Add an ETF or stock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -390,7 +549,7 @@ fun PortfolioSheet(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.weight(1f),
-                    label = { Text("ISIN, Ticker, or Name (e.g. VWCE.DE)") },
+                    label = { Text("Name, ISIN or ticker") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -486,7 +645,7 @@ fun PortfolioSheet(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Shares / Units") },
+                            label = { Text("Shares") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
@@ -503,7 +662,7 @@ fun PortfolioSheet(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                label = { Text("Price / Share (EUR)") },
+                                label = { Text("Price per share") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
@@ -519,7 +678,7 @@ fun PortfolioSheet(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                label = { Text("Total Amount (EUR)") },
+                                label = { Text("Total (EUR)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
@@ -532,14 +691,14 @@ fun PortfolioSheet(
                         ) {
                             Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Purchase date: $addPurchaseDate")
+                            Text("Bought ${formatDateWithYear(addPurchaseDate)}")
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Deduct purchase from Available Cash", style = MaterialTheme.typography.bodySmall)
+                            Text("Pay from the cash in this account", style = MaterialTheme.typography.bodySmall)
                             Switch(
                                 checked = deductFromCash,
                                 onCheckedChange = { deductFromCash = it },
@@ -568,169 +727,23 @@ fun PortfolioSheet(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                         ) {
-                            Text(if (deductFromCash) "Buy & Fetch Live Price" else "Add Existing Position", fontWeight = FontWeight.Bold)
+                            Text(if (deductFromCash) "Buy" else "Add", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            HorizontalDivider()
-
-            Text("Tracked Positions (${positions.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            if (positions.isEmpty()) {
+            TextButton(onClick = { csvPicker.launch() }, enabled = !isRefreshing) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Import trades from a CSV file")
+            }
+            csvStatusMsg?.let { msg ->
                 Text(
-                    text = "No ETFs or stocks added yet. Search above (e.g. IE00BK5BQT80 or VWCE.DE).",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                positions.forEach { p ->
-                    val posTrades = trades
-                        .filter { it.accountId == account.id && it.symbol.equals(p.symbol, ignoreCase = true) }
-                        .sortedByDescending { it.dateIso }
-                    var showTrades by remember(p.id) { mutableStateOf(false) }
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showTrades = !showTrades },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        text = "${p.symbol} · ${formatDecimal(p.shares, 4).trimEnd('0').trimEnd('.')} shares @ ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
-                                            if (p.currency != account.currency) " (≈ ${formatMoney(p.lastPriceEurCents, account.currency, privacyMode)})" else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (p.costBasisCents > 0L) {
-                                        val up = p.gainLossCents >= 0L
-                                        Text(
-                                            text = "P/L: ${formatMoney(p.gainLossCents, account.currency, privacyMode, showPlus = true)} (${formatDecimal(p.gainLossPercent, 1, plus = true) + "%"})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (up) WalletIncomeGreen else WalletExpenseRed,
-                                        )
-                                    }
-                                    Text(
-                                        text = if (posTrades.isNotEmpty()) {
-                                            "${posTrades.size} trade${if (posTrades.size == 1) "" else "s"} · ${if (showTrades) "tap to hide" else "tap for history"}"
-                                        } else {
-                                            if (showTrades) "tap to hide details" else "tap for details"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = WalletEmerald,
-                                    )
-                                }
-                                Text(
-                                    text = formatMoney(p.marketValueCents, account.currency, privacyMode),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Icon(
-                                    imageVector = if (showTrades) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = if (showTrades) "Collapse" else "Expand",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp).size(20.dp),
-                                )
-                                // Positions with linked trade transactions can only be removed by deleting their trades
-                                if (posTrades.isEmpty()) {
-                                    IconButton(
-                                        onClick = { confirmingDeletePosition = p },
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                            // Buy / Sell right below the ETF header so they always stay visually attached to this ETF
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Button(
-                                    onClick = { tradingPosition = p to true },
-                                    colors = ButtonDefaults.buttonColors(containerColor = WalletIncomeGreen),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp),
-                                ) {
-                                    Text("Buy ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                OutlinedButton(
-                                    onClick = { tradingPosition = p to false },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WalletExpenseRed),
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp),
-                                ) {
-                                    Text("Sell ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            if (showTrades) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                if (posTrades.isEmpty()) {
-                                    Text(
-                                        text = "Added ${p.purchaseDate.ifBlank { "earlier" }} · Avg buy: ${formatMoney(p.avgBuyPriceCents, account.currency, privacyMode)} · Total cost: ${formatMoney(p.costBasisCents, account.currency, privacyMode)}\n(Pre-existing holding without individual trade history—future buys/sells will appear here.)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    posTrades.forEach { tr ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { editingTrade = tr }
-                                                .padding(vertical = 2.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${if (tr.isBuy) "Buy" else "Sell"} ${formatDecimal(tr.shares, 4).trimEnd('0').trimEnd('.')} · ${tr.dateIso}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (tr.isBuy) WalletIncomeGreen else WalletExpenseRed,
-                                                )
-                                                Text(
-                                                    text = formatMoney(tr.totalCents, account.currency, privacyMode) +
-                                                        if (tr.bookingId != null) " · Linked to Records" else " · No cash record",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = { editingTrade = tr },
-                                                modifier = Modifier.size(30.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit trade", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                            }
-                                            IconButton(
-                                                onClick = { confirmingDeleteTrade = tr },
-                                                modifier = Modifier.size(30.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete trade", tint = WalletExpenseRed, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             Spacer(Modifier.height(16.dp))
@@ -742,6 +755,7 @@ fun PortfolioSheet(
             position = pos,
             isBuy = isBuy,
             availableCashCents = availableCashCents,
+            privacyMode = privacyMode,
             onDismiss = { tradingPosition = null },
             onConfirm = { shares, priceCents, exactTotalCents, dateIso ->
                 onTradePosition(account.id, pos.id, isBuy, shares, priceCents, exactTotalCents, dateIso)
@@ -777,7 +791,7 @@ fun PortfolioSheet(
     if (pendingCsvText != null) {
         AlertDialog(
             onDismissRequest = { pendingCsvText = null },
-            title = { Text("Import Portfolio CSV", fontWeight = FontWeight.Bold) },
+            title = { Text("Import trades", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -795,9 +809,9 @@ fun PortfolioSheet(
                             onCheckedChange = { pendingCsvAdjustCash = it },
                         )
                         Column {
-                            Text("Update Available Cash from trades", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("Change the cash by these trades", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Leave unchecked when importing historical buys already paid for.",
+                                "Leave it off for old trades you already paid for.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -814,11 +828,11 @@ fun PortfolioSheet(
                         val csv = pendingCsvText ?: return@Button
                         pendingCsvText = null
                         onImportTradesCsv(account.id, csv, pendingCsvAdjustCash) { result ->
-                            csvStatusMsg = null
+                            csvStatusMsg = result
                         }
                     },
                 ) {
-                    Text("Import $pendingCsvPreviewCount Trades", fontWeight = FontWeight.Bold)
+                    Text("Import $pendingCsvPreviewCount trades", fontWeight = FontWeight.Bold)
                 }
             },
         )
@@ -848,8 +862,8 @@ fun PortfolioSheet(
             title = { Text("Delete ${if (tr.isBuy) "Buy" else "Sell"} ${tr.symbol}?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Remove this ${tr.dateIso} trade (${formatMoney(tr.totalCents, account.currency, privacyMode)})" +
-                        if (tr.bookingId != null) " and its linked record in Records?" else "?",
+                    "Remove this trade of ${formatDateWithYear(tr.dateIso)} (${formatMoney(tr.totalCents, account.currency, privacyMode)})" +
+                        if (tr.bookingId != null) " and its record?" else "?",
                 )
             },
             dismissButton = { TextButton(onClick = { confirmingDeleteTrade = null }) { Text("Cancel") } },
@@ -880,7 +894,7 @@ fun PortfolioSheet(
         var cashInput by remember { mutableStateOf(formatDecimal(availableCashCents / 100.0, 2)) }
         AlertDialog(
             onDismissRequest = { editingCash = false },
-            title = { Text("Available Cash", fontWeight = FontWeight.Bold) },
+            title = { Text("Cash", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -891,7 +905,7 @@ fun PortfolioSheet(
                     OutlinedTextField(
                         value = cashInput,
                         onValueChange = { cashInput = it },
-                        label = { Text("Cash Balance (${account.currency})") },
+                        label = { Text("Amount (${account.currency})") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
@@ -901,10 +915,10 @@ fun PortfolioSheet(
             confirmButton = {
                 Button(
                     onClick = {
-                        val cents = ((cashInput.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong()
-                        onSetAvailableCash(account.id, cents)
+                        cashInput.toCentsOrNull()?.let { onSetAvailableCash(account.id, it) }
                         editingCash = false
                     },
+                    enabled = cashInput.toCentsOrNull() != null,
                 ) { Text("Save") }
             },
         )
@@ -917,6 +931,7 @@ private fun TradePositionDialog(
     position: TrackedPosition,
     isBuy: Boolean,
     availableCashCents: Long,
+    privacyMode: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (shares: Double, pricePerShareCents: Long, exactTotalCents: Long?, dateIso: String) -> Unit,
 ) {
@@ -945,7 +960,7 @@ private fun TradePositionDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "${position.name} (Currently ${formatDecimal(position.shares, 4).trimEnd('0').trimEnd('.')} shares)",
                     style = MaterialTheme.typography.bodySmall,
@@ -967,7 +982,7 @@ private fun TradePositionDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (isBuy) "Shares to Buy" else "Shares to Sell") },
+                    label = { Text(if (isBuy) "Shares to buy" else "Shares to sell") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -984,7 +999,7 @@ private fun TradePositionDialog(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        label = { Text("Price / Share") },
+                        label = { Text("Price per share") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1013,19 +1028,22 @@ private fun TradePositionDialog(
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Trade date: $dateIso")
+                    Text("Date: ${formatDateWithYear(dateIso)}")
                 }
                 if (isBuy) {
                     Text(
-                        text = "Available cash: ${formatMoney(availableCashCents, "EUR")}",
+                        text = "Available cash: ${formatMoney(availableCashCents, "EUR", privacyMode)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (totalCents > availableCashCents) WalletExpenseRed else WalletEmerald,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                if (!isBuy && shares > position.shares + 0.0001) {
+                    Text("You don't have that many shares", style = MaterialTheme.typography.labelMedium, color = WalletExpenseRed)
+                }
                 if (totalCents > 0L) {
                     Text(
-                        text = "${if (isBuy) "Exact Cost" else "Exact Proceeds"}: ${formatMoney(totalCents, "EUR")}",
+                        text = "${if (isBuy) "You pay" else "You get"}: ${formatMoney(totalCents, "EUR")}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isBuy) WalletIncomeGreen else WalletExpenseRed,
@@ -1044,7 +1062,7 @@ private fun TradePositionDialog(
                     containerColor = if (isBuy) WalletIncomeGreen else WalletExpenseRed,
                 ),
             ) {
-                Text(if (isBuy) "Confirm Buy" else "Confirm Sell", fontWeight = FontWeight.Bold)
+                Text(if (isBuy) "Buy" else "Sell", fontWeight = FontWeight.Bold)
             }
         },
     )
@@ -1100,9 +1118,9 @@ private fun EditTradeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit ${trade.symbol} Trade", fontWeight = FontWeight.Bold) },
+        title = { Text("Edit trade", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(trade.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -1143,7 +1161,7 @@ private fun EditTradeDialog(
                                 totalText = formatDecimal(s * p, 2)
                             }
                         },
-                        label = { Text("Price / share (EUR)") },
+                        label = { Text("Price per share") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1173,11 +1191,11 @@ private fun EditTradeDialog(
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Trade date: $dateIso")
+                    Text("Date: ${formatDateWithYear(dateIso)}")
                 }
                 if (trade.bookingId != null) {
                     Text(
-                        text = "Updates the linked cash transaction in Records and recomputes your ETF holdings.",
+                        text = "Also changes the linked record.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1192,7 +1210,7 @@ private fun EditTradeDialog(
                 onClick = { onSave(isBuy, shares, totalCents, dateIso) },
                 enabled = shares > 0.0 && totalCents >= 0L,
             ) {
-                Text("Save Trade", fontWeight = FontWeight.Bold)
+                Text("Save", fontWeight = FontWeight.Bold)
             }
         },
     )

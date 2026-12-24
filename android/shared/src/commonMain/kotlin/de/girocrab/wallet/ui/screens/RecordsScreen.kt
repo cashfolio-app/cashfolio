@@ -216,7 +216,7 @@ fun RecordsScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "${state.possibleDuplicates.size} possible CSV/PSD2 duplicate${if (state.possibleDuplicates.size == 1) "" else "s"} — Tap to review & merge",
+                            text = "${state.possibleDuplicates.size} ${if (state.possibleDuplicates.size == 1) "record" else "records"} may be there twice. Tap to check.",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
@@ -242,7 +242,7 @@ fun RecordsScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Try adjusting your period or filters, or tap + to add a record.",
+                        text = "Try another period or fewer filters.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -343,7 +343,7 @@ fun RecordsScreen(
                 )
             },
             text = {
-                Text("This permanently removes the selected ${if (count == 1) "record" else "$count records"} from your vault.")
+                Text("This permanently removes the selected ${if (count == 1) "record" else "$count records"} from CashFolio.")
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }

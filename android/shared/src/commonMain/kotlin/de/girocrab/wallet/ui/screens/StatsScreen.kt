@@ -114,6 +114,7 @@ fun StatsScreen(
                         onSelectStatsTab(tab)
                         scope.launch { pagerState.animateScrollToPage(idx) }
                     },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     text = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
                 )
             }

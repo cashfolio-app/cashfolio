@@ -623,7 +623,6 @@ private fun WalletAppShell(
             accounts = state.accounts,
             tags = state.tags,
             primaryCurrency = state.primaryCurrency,
-            activePeriodLabel = state.activePeriodLabel,
             editingBudget = editingBudget,
             onDismiss = { showBudgetEditor = false },
             onSaveBudget = vm::saveWalletBudget,

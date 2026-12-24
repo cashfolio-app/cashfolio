@@ -1,5 +1,7 @@
 package de.girocrab.wallet.platform
 
+import kotlin.math.roundToLong
+
 /**
  * Same result as Java's `String.format(Locale.US, "%.<digits>f", value)`: rounds the
  * shortest decimal form of the number half up. `plus` matches the `%+` flag.
@@ -40,3 +42,12 @@ expect fun currencySymbol(currency: String): String?
 
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 fun newId(): String = kotlin.uuid.Uuid.random().toString()
+
+/** An amount the user typed, such as 1234,5 or 1.234,50 or 1,234.50; null if it is not a number. */
+fun String.toCentsOrNull(): Long? {
+    val text = trim()
+    // With both signs in it, the last one separates the cents
+    val thousands = if (',' in text && '.' in text) (if (text.lastIndexOf(',') > text.lastIndexOf('.')) "." else ",") else null
+    val plain = (if (thousands != null) text.replace(thousands, "") else text).replace(',', '.')
+    return plain.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { (it * 100.0).roundToLong() }
+}

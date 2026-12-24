@@ -24,6 +24,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import de.girocrab.wallet.core.JsonWalletCore
 import de.girocrab.wallet.platform.AppFiles
@@ -311,6 +313,45 @@ class IosAppTest {
     }
 
     @Test
+    fun splittingARecordKeepsItsTotal() {
+        val v = seededVault()
+        val giro = v.createOfflineAccount("Giro", AccountKind.CHECKING, "EUR", 0)
+        val food = v.listCategories(null, null).first { it.editName == "Supermarkt" }.id
+        val id = v.saveManualBooking(giro, null, ManualBookingSetup(de.girocrab.wallet.platform.today().toString(), -5_000, "Markthalle", "Einkauf", food, ""))
+        treatedAsSynced += giro
+        val record = bookings(v).single { it.id == id }
+        runDesktopComposeUiTest(width = 393, height = 1100) {
+            setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Accounts").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Records").onLast().performClick()
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Markthalle").fetchSemanticsNodes().isNotEmpty() }
+            // The bank has not booked this one yet, so it can't be split
+            onAllNodesWithText("EDEKA").onFirst().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Edit record").fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodesWithText("Split").fetchSemanticsNodes().isEmpty())
+            shot("review-edit-pending")
+            onAllNodesWithContentDescription("Close").onFirst().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Edit record").fetchSemanticsNodes().isEmpty() }
+            onAllNodesWithText("Markthalle").onFirst().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Split").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Split").onLast().performClick()
+            onAllNodesWithText("Choose category").onLast().performClick()
+            onAllNodesWithText("Freizeit").onLast().performClick()
+            waitForIdle()
+            onAllNodesWithText("Freizeit in general").onLast().performClick()
+            onAllNodesWithText("Amount").onLast().performTextInput("10,50")
+            waitForIdle()
+            shot("review-split")
+            onAllNodesWithText("Save").onLast().performClick()
+            waitUntil(timeoutMillis = 10_000) { v.listTransactionSplits(record.id).size == 2 }
+        }
+        val parts = v.listTransactionSplits(record.id)
+        val leisure = v.listCategories(null, null).first { it.editName == "Freizeit" && it.parentId == null }.id
+        assertEquals(mapOf(record.categoryId to record.amountCents + 1_050, leisure to -1_050L), parts.associate { it.categoryId to it.amountCents })
+        assertEquals(record.amountCents, bookings(v).single { it.id == record.id }.amountCents)
+    }
+
+    @Test
     fun missingKeyNeverReplacesAnExistingVault() = runBlocking {
         val name = "wallet_personal.sqlite"
         val vaults = WalletVaultManager(platform)
@@ -328,4 +369,94 @@ class IosAppTest {
         val no = listOf("https://example.com/girocrab/callback", "https://localhost.evil.com/girocrab/callback", "https://bank.de/?next=https://localhost/girocrab/callback", "https://localhost/other")
         assertEquals(yes, (yes + no).filter(CallbackUrls::isCallback))
     }
+
+    /**
+     * Every screen in light and dark, to look through after design changes: build/ios-style/all-*.png.
+     * Only with CASHFOLIO_REVIEW=light or dark, as it checks nothing.
+     */
+    @Test
+    fun rendersEveryScreen() {
+        val theme = System.getenv("CASHFOLIO_REVIEW") ?: return
+        val v = seededVault()
+        val categories = v.listCategories(null, null)
+        val food = categories.first { it.editName == "Lebensmittel" && it.parentId == null }.id
+        v.saveWalletBudget(
+            de.girocrab.wallet.core.CoreWalletBudget(
+                id = "review", name = "Groceries", amountCents = 60_000L, currency = "EUR", period = "MONTHLY",
+                categoryIds = categories.filter { it.id == food || it.parentId == food }.map { it.id }, accountIds = emptyList(), tagIds = emptyList(),
+                notifyTrendingOver = false, notifyOverBudget = false,
+            ),
+        )
+        val depot = v.listAccounts().first { it.name.contains("Welt-Depot") }.id
+        val now = System.currentTimeMillis() / 1000
+        v.replacePortfolioPositions(
+            listOf(
+                de.girocrab.wallet.core.CorePortfolioPosition("p1", depot, "VWCE.DE", "IE00BK5BQT80", "Vanguard FTSE All-World UCITS ETF USD Accumulation", 42.5, 10_512, 13_874, "EUR", "2025-03-04", now),
+                de.girocrab.wallet.core.CorePortfolioPosition("p2", depot, "SAP.DE", "DE0007164600", "SAP SE", 6.0, 24_010, 21_530, "EUR", "2026-02-12", now),
+            ),
+        )
+        v.replacePortfolioTrades(
+            listOf(
+                de.girocrab.wallet.core.CorePortfolioTrade("t1", depot, "VWCE.DE", "IE00BK5BQT80", "Vanguard FTSE All-World", true, 30.0, 306_000, "2025-03-04", null),
+                de.girocrab.wallet.core.CorePortfolioTrade("t2", depot, "VWCE.DE", "IE00BK5BQT80", "Vanguard FTSE All-World", true, 12.5, 140_760, "2026-07-01", null),
+            ),
+        )
+        // Tap a text, with @ a description, with ~ a part of a text; > takes the picture
+        val ways = listOf(
+            listOf(">home", "~Girokonto", ">home-selected"),
+            listOf("Manage", ">accounts", "~Girokonto", ">account-edit"),
+            listOf("Add account", ">account-add", "From a file", ">account-import"),
+            listOf("Records", ">records", "@Filters", ">filter", "Categories", "Labels", ">filter-open", "Expenses", "Apply", ">records-filtered"),
+            listOf("Records", "@Choose period", ">period-menu"),
+            listOf("Records", "EDEKA", ">edit-pending", "@Close", "REWE", ">edit", "Split", ">split", "Add another part", ">split-3"),
+            listOf("Records", "EDEKA", "Transfer", ">edit-transfer", "More options", ">edit-more"),
+            listOf("Records", "EDEKA", "Category", ">category-picker", "~Lebensmittel", ">category-picker-sub"),
+            listOf("Planning", ">budgets", "New budget", ">budget-new"),
+            listOf("Planning", "Payments", ">payments"),
+            listOf("Planning", "Groceries", ">budget", "Records", ">budget-records", "@Edit budget", ">budget-edit"),
+            listOf("Stats", ">stats", "~Lebensmittel", ">stats-category"),
+            listOf("Stats", "In & out", ">stats-inout"),
+            listOf("Stats", "Net worth", ">stats-networth"),
+            listOf("@Settings", ">settings", "Categories", ">categories", "~Lebensmittel", ">category-actions"),
+            listOf("@Settings", "Labels", ">labels"),
+            listOf("@Settings", "Banks and investments", ">banks"),
+            listOf("@Settings", "Banks and investments", "Add bank", ">banks-add", "Postbank", ">banks-fints"),
+            listOf("@Settings", "Import from another app", ">import"),
+            listOf("@Settings", "Save a backup", ">backup"),
+            listOf("@Add Record", ">new", "Transfer", ">new-transfer"),
+            listOf("~Welt-Depot", ">home-investments", "Manage", ">portfolio", "~history", ">portfolio-trades", "~Buy VWCE", ">portfolio-buy"),
+            listOf("~Welt-Depot", "Manage", "~history", "@Edit trade", ">portfolio-trade", "Cancel", "~Cash", ">portfolio-cash"),
+        )
+        val missed = mutableListOf<String>()
+        val (part, parts) = (System.getenv("CASHFOLIO_REVIEW_PART") ?: "0/1").split("/").map { it.toInt() }
+        for (way in ways.filterIndexed { i, _ -> i % parts == part }) runDesktopComposeUiTest(width = 393, height = 852) {
+            setContent { ReviewTheme(theme == "dark") { WalletApp(platform, host, CallbackUrls()) } }
+            waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Girokonto", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            for (step in way) {
+                if (step.startsWith(">")) {
+                    Thread.sleep(350)
+                    shot("all-$theme-${step.drop(1)}")
+                    continue
+                }
+                val nodes = when (step[0]) {
+                    '@' -> onAllNodesWithContentDescription(step.drop(1))
+                    '~' -> onAllNodes(hasText(step.drop(1), substring = true))
+                    else -> onAllNodesWithText(step)
+                }
+                runCatching { nodes.onLast().performScrollTo() }
+                if (nodes.fetchSemanticsNodes().isEmpty()) missed += "$way: $step" else nodes.onLast().performClick()
+                waitForIdle()
+                Thread.sleep(250)
+            }
+        }
+        println("MISSED " + missed.joinToString("\nMISSED "))
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @androidx.compose.runtime.Composable
+    private fun ReviewTheme(dark: Boolean, content: @androidx.compose.runtime.Composable () -> Unit) = CompositionLocalProvider(
+        LocalIosStyle provides false,
+        androidx.compose.ui.LocalSystemTheme provides if (dark) androidx.compose.ui.SystemTheme.Dark else androidx.compose.ui.SystemTheme.Light,
+        content = content,
+    )
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +108,7 @@ import de.girocrab.wallet.platform.privacyScreenSubtitle
 import de.girocrab.wallet.platform.privacyScreenTitle
 import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.platform.rememberFileSaver
+import de.girocrab.wallet.platform.toCentsOrNull
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
@@ -112,6 +117,7 @@ import de.girocrab.wallet.ui.components.Switch
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindLabel
 import de.girocrab.wallet.ui.components.categoryIcon
+import de.girocrab.wallet.ui.components.formatDateWithYear
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.components.parseHexColor
@@ -124,6 +130,16 @@ import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
+
+/**
+ * The amounts of a split record: the first part takes what the typed ones leave over, so they always add up.
+ * Null while an amount is missing or nothing is left for the first part.
+ */
+internal fun splitAmounts(totalCents: Long, typed: List<String>): List<Long>? {
+    val amounts = typed.map { text -> text.toCentsOrNull()?.takeIf { it > 0L } ?: return null }
+    val rest = totalCents - amounts.sum()
+    return if (amounts.isEmpty() || rest <= 0L) null else listOf(rest) + amounts
+}
 
 private data class EditableSplitPart(
     val uuid: String? = null,
@@ -298,15 +314,13 @@ fun RecordDetailSheet(
             selectedCategoryId = null
         }
     }
+    val partCents = splitAmounts(abs(signedAmountCents), splitParts.drop(1).map { it.amountText })
     val canSave = if (isTransfer && !splitsExpanded) {
                             transferFromId != transferToId &&
                                 (!isManualAccount || (transferFromId != 0L && transferToId != 0L && transferHasManual)) &&
                                 (absAmountCents > 0L || abs(booking.amountCents) > 0L)
                         } else if (splitsExpanded) {
-                            val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
-                            splitParts.size >= 2 &&
-                                splitParts.all { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() > 0L } &&
-                                allocated == abs(signedAmountCents)
+                            partCents != null
                         } else {
                             !isManualAccount || absAmountCents > 0L
                         }
@@ -329,9 +343,9 @@ fun RecordDetailSheet(
                             }
                             val sign = if (signedAmountCents < 0L) -1L else 1L
                             val finalSplitTransfers = mutableListOf<SplitTransferSpec>()
-                            val finalSplits = if (splitsExpanded && splitParts.size >= 2) {
+                            val finalSplits = if (splitsExpanded && partCents != null) {
                                 splitParts.mapIndexed { idx, p ->
-                                    val cents = ((p.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() * sign
+                                    val cents = partCents[idx] * sign
                                     val tAccId = p.transferAccountId
                                     if (tAccId != null) {
                                         finalSplitTransfers.add(
@@ -591,46 +605,101 @@ fun RecordDetailSheet(
                     }
                 } else if (!isTransfer && !splitsExpanded) {
                     val catColor = parseHexColor(chosenCategory?.colorHex, WalletEmerald)
-                    androidx.compose.material3.Surface(
-                        onClick = { showCategoryPicker = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        androidx.compose.material3.Surface(
+                            onClick = { showCategoryPicker = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(catColor),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = categoryIcon(chosenCategory?.sfSymbol, chosenCategory?.name ?: ""),
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon(chosenCategory?.sfSymbol, chosenCategory?.name ?: ""),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Category", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = chosenCategory?.path?.ifBlank { chosenCategory.name } ?: "Uncategorized",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Category", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = chosenCategory?.path?.ifBlank { chosenCategory.name } ?: "Uncategorized",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!isTradeLocked && !booking.isPending && abs(signedAmountCents) > 1L) {
+                            TextButton(onClick = {
+                                splitParts = listOf(EditableSplitPart(categoryId = selectedCategoryId), EditableSplitPart())
+                                splitsExpanded = true
+                            }) { Text("Split") }
                         }
                     }
+                    if (booking.isPending) {
+                        Text(
+                            text = "Not booked by the bank yet. You can split it after that.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (splitsExpanded) {
+                    val otherManualAccounts = manualAccounts.filter { it.id != booking.accountId }
+                    val typed = splitParts.drop(1).sumOf { it.amountText.toCentsOrNull()?.coerceAtLeast(0L) ?: 0L }
+                    val rest = abs(signedAmountCents) - typed
+                    val setPart = { idx: Int, part: EditableSplitPart ->
+                        splitParts = splitParts.toMutableList().also { it[idx] = part }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            selectedCategoryId = splitParts.firstOrNull()?.categoryId ?: selectedCategoryId
+                            splitsExpanded = false
+                            splitParts = emptyList()
+                        }) { Text("Undo split") }
+                    }
+                    splitParts.forEachIndexed { idx, part ->
+                        SplitPartRow(
+                            part = part,
+                            category = categories.firstOrNull { it.id == part.categoryId },
+                            transferAccount = manualAccounts.firstOrNull { it.id == part.transferAccountId },
+                            canTransfer = otherManualAccounts.isNotEmpty(),
+                            currency = booking.currency,
+                            rest = if (idx == 0) formatMoney(rest, booking.currency, privacyMode) else null,
+                            isError = if (idx == 0) rest <= 0L else part.amountText.isNotBlank() && (part.amountText.toCentsOrNull() ?: 0L) <= 0L,
+                            onChange = { setPart(idx, it) },
+                            onChoose = { if (part.transferAccountId != null) splitTransferPickerIndex = idx else splitPickerIndex = idx },
+                            onChooseAccount = { splitTransferPickerIndex = idx },
+                            onRemove = if (idx > 0 && splitParts.size > 2) {
+                                { splitParts = splitParts.toMutableList().also { it.removeAt(idx) } }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    if (rest <= 0L) {
+                        Text("The other parts are more than the record itself", style = MaterialTheme.typography.bodySmall, color = WalletExpenseRed)
+                    }
+                    TextButton(onClick = { splitParts = splitParts + EditableSplitPart() }) { Text("Add another part") }
                 }
 
                 if (!isTradeLocked) {
@@ -651,138 +720,6 @@ fun RecordDetailSheet(
                     maxLines = 3,
                     shape = RoundedCornerShape(12.dp),
                 )
-
-                if (splitsExpanded) {
-                    Text("Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    val sign = if (signedAmountCents < 0L) -1L else 1L
-                    val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
-                    val remaining = abs(signedAmountCents) - allocated
-                    Text(
-                        text = if (remaining == 0L) "Fully allocated" else "Remaining: ${formatMoney(remaining, booking.currency)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (remaining == 0L) WalletIncomeGreen else WalletExpenseRed,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    splitParts.forEachIndexed { idx, part ->
-                        val pCat = categories.firstOrNull { it.id == part.categoryId }
-                        val pTransferAcc = part.transferAccountId?.let { tid -> manualAccounts.firstOrNull { it.id == tid } }
-                        val isPartTransfer = part.transferAccountId != null
-                        val otherManualAccounts = manualAccounts.filter { it.id != booking.accountId }
-                        androidx.compose.material3.Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "Part ${idx + 1}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (otherManualAccounts.isNotEmpty()) {
-                                            FilterChip(
-                                                selected = isPartTransfer,
-                                                onClick = {
-                                                    if (isPartTransfer) {
-                                                        splitParts = splitParts.toMutableList().also {
-                                                            it[idx] = part.copy(transferAccountId = null)
-                                                        }
-                                                    } else {
-                                                        splitTransferPickerIndex = idx
-                                                    }
-                                                },
-                                                label = { Text("Transfer", style = MaterialTheme.typography.labelSmall) },
-                                            )
-                                        }
-                                        if (splitParts.size > 2) {
-                                            androidx.compose.material3.IconButton(
-                                                onClick = {
-                                                    splitParts = splitParts.toMutableList().also { it.removeAt(idx) }
-                                                },
-                                                modifier = Modifier.size(28.dp),
-                                            ) {
-                                                Icon(Icons.Rounded.Close, contentDescription = "Remove part", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            if (isPartTransfer) {
-                                                splitTransferPickerIndex = idx
-                                            } else {
-                                                splitPickerIndex = idx
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1.25f)
-                                            .height(52.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                    ) {
-                                        Text(
-                                            text = if (isPartTransfer) {
-                                                "⇄ ${pTransferAcc?.name ?: "Select account"}"
-                                            } else {
-                                                pCat?.editName?.ifBlank { pCat.name } ?: "Category"
-                                            },
-                                            color = if (isPartTransfer) WalletTransferBlue else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    OutlinedTextField(
-                                        value = part.amountText,
-                                        onValueChange = { v ->
-                                            splitParts = splitParts.toMutableList().also { it[idx] = part.copy(amountText = v) }
-                                        },
-                                        modifier = Modifier.weight(0.95f),
-                                        label = { Text(booking.currency) },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(10.dp),
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = part.note,
-                                    onValueChange = { v ->
-                                        splitParts = splitParts.toMutableList().also { it[idx] = part.copy(note = v) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Note / description for part ${idx + 1}") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(10.dp),
-                                )
-                            }
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            splitParts = splitParts + EditableSplitPart(amountText = formatDecimal(remaining.coerceAtLeast(0L) / 100.0, 2))
-                        },
-                    ) { Text("+ Add split part") }
-                    TextButton(onClick = {
-                        splitsExpanded = false
-                        splitParts = emptyList()
-                    }) { Text("Remove split", color = WalletExpenseRed) }
-                }
 
                 // Labels: the chosen ones, all of them while choosing
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -851,24 +788,6 @@ fun RecordDetailSheet(
                         shape = RoundedCornerShape(12.dp),
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!splitsExpanded && !isTransfer) {
-                            OutlinedButton(onClick = {
-                            if (!splitsExpanded) {
-                                splitsExpanded = true
-                                if (splitParts.isEmpty()) {
-                                    val half = abs(signedAmountCents) / 2L
-                                    val rest = abs(signedAmountCents) - half
-                                    splitParts = listOf(
-                                        EditableSplitPart(categoryId = selectedCategoryId, amountText = formatDecimal(half / 100.0, 2)),
-                                        EditableSplitPart(categoryId = null, amountText = formatDecimal(rest / 100.0, 2)),
-                                    )
-                                }
-                            } else {
-                                splitsExpanded = false
-                                splitParts = emptyList()
-                            }
-                            }) { Text("Split") }
-                        }
                         OutlinedButton(onClick = { showRecurringMenu = !showRecurringMenu }) { Text("Repeats") }
                         if (isManualAccount) {
                             OutlinedButton(onClick = {
@@ -909,7 +828,7 @@ fun RecordDetailSheet(
 
     transferPickerForFrom?.let { pickingFrom ->
         AccountPickerDialog(
-            title = if (pickingFrom) "Transfer From" else "Transfer To",
+            title = if (pickingFrom) "From which account?" else "To which account?",
             accounts = if (isManualAccount) allAccounts else allAccounts.filter { it.id != booking.accountId },
             selectedId = if (pickingFrom) transferFromId else transferToId,
             privacyMode = privacyMode,
@@ -942,8 +861,8 @@ fun RecordDetailSheet(
     splitTransferPickerIndex?.let { idx ->
         val otherManualAccounts = manualAccounts.filter { it.id != booking.accountId }
         AccountPickerDialog(
-            title = "Transfer Split To Account",
-            subtitle = "Marks this split part as a neutral Transfer and mirrors the opposite amount into:",
+            title = "Transfer this part to",
+            subtitle = "It then counts as neither spending nor income",
             accounts = otherManualAccounts,
             selectedId = splitParts.getOrNull(idx)?.transferAccountId,
             privacyMode = privacyMode,
@@ -1000,8 +919,8 @@ fun RecordDetailSheet(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete Record?") },
-            text = { Text("This permanently deletes this transaction from your encrypted vault.") },
+            title = { Text("Delete record?") },
+            text = { Text("It cannot be brought back.") },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
@@ -1013,6 +932,97 @@ fun RecordDetailSheet(
                 ) { Text("Delete", color = WalletExpenseRed) }
             },
         )
+    }
+}
+
+/** One part of a split. The first one shows [rest], what the others leave over, instead of an amount to type. */
+@Composable
+private fun SplitPartRow(
+    part: EditableSplitPart,
+    category: Category?,
+    transferAccount: Account?,
+    canTransfer: Boolean,
+    currency: String,
+    rest: String?,
+    isError: Boolean,
+    onChange: (EditableSplitPart) -> Unit,
+    onChoose: () -> Unit,
+    onChooseAccount: () -> Unit,
+    onRemove: (() -> Unit)?,
+) {
+    var showNote by remember { mutableStateOf(false) }
+    val isTransfer = part.transferAccountId != null
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = onChoose,
+                    modifier = Modifier.weight(1.25f).height(52.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = when {
+                            isTransfer -> "To ${transferAccount?.name ?: "account"}"
+                            category != null -> category.editName.ifBlank { category.name }
+                            else -> "Choose category"
+                        },
+                        color = if (isTransfer) WalletTransferBlue else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (rest != null) {
+                    Column(modifier = Modifier.weight(0.95f), horizontalAlignment = Alignment.End) {
+                        Text("What's left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            rest,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isError) WalletExpenseRed else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = part.amountText,
+                        onValueChange = { onChange(part.copy(amountText = it)) },
+                        modifier = Modifier.weight(0.95f),
+                        label = { Text("Amount", maxLines = 1) },
+                        isError = isError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
+            }
+            if (showNote || part.note.isNotBlank()) {
+                OutlinedTextField(
+                    value = part.note,
+                    onValueChange = {
+                        showNote = true
+                        onChange(part.copy(note = it))
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                    label = { Text("Note") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                )
+            }
+            Row {
+                if (!showNote && part.note.isBlank()) TextButton(onClick = { showNote = true }) { Text("Add note") }
+                if (isTransfer) {
+                    TextButton(onClick = { onChange(part.copy(transferAccountId = null)) }) { Text("No transfer") }
+                } else if (canTransfer) {
+                    TextButton(onClick = onChooseAccount) { Text("Transfer") }
+                }
+                if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove") }
+            }
+        }
     }
 }
 
@@ -1090,7 +1100,7 @@ fun AddAccountSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Add Account",
+                text = "Add account",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -1104,20 +1114,21 @@ fun AddAccountSheet(
                 Tab(
                     selected = tabIndex == 1,
                     onClick = { tabIndex = 1 },
-                    text = { Text("Import CSV") },
+                    text = { Text("From a file") },
                 )
             }
 
             if (tabIndex == 0) {
+                val balanceCents = if (balanceText.isBlank()) 0L else balanceText.toCentsOrNull()
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Account Name (e.g. Cash, Travel Fund)") },
+                    label = { Text("Name") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
-                Text("Account Type", style = MaterialTheme.typography.labelLarge)
+                Text("Type", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(kinds) { kind ->
                         FilterChip(
@@ -1131,28 +1142,28 @@ fun AddAccountSheet(
                     value = balanceText,
                     onValueChange = { balanceText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Initial Balance (EUR)") },
+                    label = { Text("Starting balance (EUR)") },
+                    isError = balanceCents == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
                 Button(
                     onClick = {
-                        val cents = ((balanceText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong()
-                        onCreate(name, selectedKind, "EUR", cents)
+                        onCreate(name, selectedKind, "EUR", balanceCents ?: 0L)
                         onDismiss()
                     },
-                    enabled = name.isNotBlank(),
+                    enabled = name.isNotBlank() && balanceCents != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Create Account", fontWeight = FontWeight.Bold)
+                    Text("Create account", fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
-                    text = "Create a new account directly from a Wallet, bank CSV, CAMT, or MT940 export.",
+                    text = "Creates the account and its records from a file, for example an export of your bank.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1168,7 +1179,7 @@ fun AddAccountSheet(
                         Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(csvFileName ?: "Select CSV / CAMT / MT940 File")
+                    Text(csvFileName ?: "Choose a CSV, CAMT or MT940 file")
                 }
 
                 csvError?.let { err ->
@@ -1180,7 +1191,7 @@ fun AddAccountSheet(
                         value = csvAccountName,
                         onValueChange = { csvAccountName = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("New Account Name") },
+                        label = { Text("Name") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                     )
@@ -1194,20 +1205,20 @@ fun AddAccountSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "${prev.newBookings} transactions ready (${prev.totalRows} total rows)",
+                                text = "${prev.newBookings} records found",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             if (prev.dateRangeStart != null && prev.dateRangeEnd != null) {
                                 Text(
-                                    text = "Period: ${prev.dateRangeStart} → ${prev.dateRangeEnd}",
+                                    text = "${formatDateWithYear(prev.dateRangeStart)} to ${formatDateWithYear(prev.dateRangeEnd)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (prev.detectedCategories.isNotEmpty()) {
                                 Text(
-                                    text = "${prev.detectedCategories.size} categories detected",
+                                    text = "${prev.detectedCategories.size} categories",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1231,7 +1242,7 @@ fun AddAccountSheet(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(
-                            text = if (isImporting) "Importing..." else "Create Account & Import ${prev.newBookings}",
+                            text = if (isImporting) "Importing..." else "Create account with ${prev.newBookings} records",
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -1249,7 +1260,6 @@ fun BudgetEditorSheet(
     accounts: List<Account>,
     tags: List<Tag>,
     primaryCurrency: String,
-    activePeriodLabel: String,
     editingBudget: WalletBudgetStatus?,
     onDismiss: () -> Unit,
     onSaveBudget: (
@@ -1291,7 +1301,7 @@ fun BudgetEditorSheet(
     var showLabelsRow by remember { mutableStateOf(selectedTagIds.isNotEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val amountCents = ((amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong()
+    val amountCents = amountText.toCentsOrNull() ?: 0L
 
     val input = listOf(name, amountText, currency, period, selectedCategoryIds, selectedAccountIds, selectedTagIds, notifyTrendingOver, notifyOverBudget)
     val savedInput = remember(editingBudget?.id) { input }
@@ -1312,9 +1322,9 @@ fun BudgetEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = activePeriodLabel.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = if (editingBudget == null) "New budget" else "Edit budget",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
             )
 
             OutlinedTextField(
@@ -1821,7 +1831,7 @@ fun PrivacySettingsSheet(
 
                     if (showBackupInput) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.showWhenOpened().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             OutlinedTextField(
@@ -1878,7 +1888,7 @@ fun PrivacySettingsSheet(
 
                     if (showRestoreInput && pendingRestoreBytes != null) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.showWhenOpened().padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
@@ -1890,7 +1900,7 @@ fun PrivacySettingsSheet(
                                 value = restorePassword,
                                 onValueChange = { restorePassword = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Backup Password") },
+                                label = { Text("Password of the backup") },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -2136,7 +2146,7 @@ fun QuickCategoryPickerSheet(
                     }
                     Column {
                         Text(
-                            text = activeParent?.name ?: "Change Category",
+                            text = activeParent?.name ?: "Choose category",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
@@ -2256,7 +2266,7 @@ fun QuickCategoryPickerSheet(
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = if (isGeneral) "General (${parent.name})" else cat.name,
+                            text = if (isGeneral) "${parent.name} in general" else cat.name,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (selected || isGeneral) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
@@ -2270,3 +2280,13 @@ fun QuickCategoryPickerSheet(
     }
 }
 
+/** Scrolls something that opens below what was tapped into view. */
+@Composable
+internal fun Modifier.showWhenOpened(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester)
+}

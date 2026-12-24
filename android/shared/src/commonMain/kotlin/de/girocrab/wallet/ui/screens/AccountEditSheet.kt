@@ -1,6 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import de.girocrab.wallet.platform.rememberFilePicker
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,9 +41,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import de.girocrab.wallet.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -67,16 +66,17 @@ import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.MoneyMoneyImportPreview
 import de.girocrab.wallet.core.PossibleDuplicate
 import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.rememberFilePicker
+import de.girocrab.wallet.platform.toCentsOrNull
+import de.girocrab.wallet.ui.components.DiscardChanges
+import de.girocrab.wallet.ui.components.Switch
 import de.girocrab.wallet.ui.components.accountKindLabel
+import de.girocrab.wallet.ui.components.formatDateWithYear
 import de.girocrab.wallet.ui.components.parseHexColor
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
-import kotlin.math.roundToLong
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private val AccountColorSwatches = listOf(
     "#00897B",
@@ -194,7 +194,24 @@ fun AccountEditSheet(
         AccountKind.LOAN,
     )
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    val input = listOf(name, selectedKind, selectedColor, includeInTotal, note, openingBalanceText, balanceText)
+    val savedInput = remember(account.id) { input }
+    val changed = input != savedInput
+    // Only what was typed counts: the balance itself may change while the form is open
+    val savedOpeningText = remember(account.id) { openingBalanceText }
+    val savedBalanceText = remember(account.id) { balanceText }
+    val openingCents = if (openingBalanceText == savedOpeningText) null else openingBalanceText.toCentsOrNull()
+    val targetCents = if (balanceText == savedBalanceText) null else balanceText.toCentsOrNull()
+    val openingInvalid = openingBalanceText.isNotBlank() && openingBalanceText.toCentsOrNull() == null
+    val balanceInvalid = balanceText != savedBalanceText && targetCents == null
+    var askDiscard by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !changed),
+    ) {
+        DiscardChanges(changed, askDiscard, { askDiscard = it }, onDismiss)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -203,7 +220,7 @@ fun AccountEditSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Edit Account",
+                text = "Edit account",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -212,12 +229,12 @@ fun AccountEditSheet(
                 value = name,
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Account Name") },
+                label = { Text("Name") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
 
-            Text("Account Type", style = MaterialTheme.typography.labelLarge)
+            Text("Type", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(kinds) { kind ->
                     FilterChip(
@@ -228,7 +245,7 @@ fun AccountEditSheet(
                 }
             }
 
-            Text("Tile Color", style = MaterialTheme.typography.labelLarge)
+            Text("Color", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(AccountColorSwatches) { hex ->
                     val c = parseHexColor(hex)
@@ -256,10 +273,11 @@ fun AccountEditSheet(
             OutlinedTextField(
                 value = openingBalanceText,
                 onValueChange = { openingBalanceText = it },
+                isError = openingInvalid,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Initial Amount (${account.currency})") },
+                label = { Text("Starting balance (${account.currency})") },
                 placeholder = { Text("0.00") },
-                supportingText = { Text("Starting balance before any records (no Saldokorrektur created)") },
+                supportingText = { Text(if (openingInvalid) "Not a valid amount" else "What was in the account before the first record") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -269,9 +287,10 @@ fun AccountEditSheet(
                 OutlinedTextField(
                     value = balanceText,
                     onValueChange = { balanceText = it },
+                    isError = balanceInvalid,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Adjust Current Balance (${account.currency})") },
-                    supportingText = { Text("Optional: inserts a balance adjustment booking to match this total") },
+                    label = { Text("Balance today (${account.currency})") },
+                    supportingText = { Text(if (balanceInvalid) "Not a valid amount" else "If you change it, a correction is added to your records") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -293,9 +312,9 @@ fun AccountEditSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Include in Totals & Stats", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("Count in totals", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
-                        text = "Turn off to exclude this account from totals, cash flow & statistics",
+                        text = "Also in budgets and statistics",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -305,48 +324,32 @@ fun AccountEditSheet(
 
             Button(
                 onClick = {
-                    val parsedOpening = openingBalanceText.trim().replace(',', '.').toDoubleOrNull()?.let { (it * 100.0).roundToLong() }
-                    val newOpeningCents = if (parsedOpening != null && parsedOpening != account.openingBalanceCents) {
-                        parsedOpening
-                    } else {
-                        null
-                    }
-                    val targetCents = if (isManualAccount) {
-                        val parsed = balanceText.replace(',', '.').toDoubleOrNull()
-                        val cents = parsed?.let { (it * 100.0).roundToLong() }
-                        if (cents != null && cents != account.balanceCents) cents else null
-                    } else {
-                        null
-                    }
-                    onSave(account.id, name, selectedKind, selectedColor, includeInTotal, note, newOpeningCents, targetCents)
+                    onSave(account.id, name, selectedKind, selectedColor, includeInTotal, note, openingCents, if (isManualAccount) targetCents else null)
                     onDismiss()
                 },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && !openingInvalid && !(isManualAccount && balanceInvalid),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Save Changes", fontWeight = FontWeight.Bold)
+                Text("Save", fontWeight = FontWeight.Bold)
             }
 
             if (onOpenPortfolio != null && (selectedKind == AccountKind.TIME_DEPOSIT || selectedKind == AccountKind.BROKERAGE)) {
                 OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenPortfolio(account)
-                    },
+                    onClick = { onOpenPortfolio(account) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Track ETFs & Stocks (Live Prices)", fontWeight = FontWeight.SemiBold, color = WalletEmerald)
+                    Text("ETFs and stocks", fontWeight = FontWeight.SemiBold, color = WalletEmerald)
                 }
             }
 
             HorizontalDivider()
 
             // CSV / CAMT / MT940 Import into this account
-            Text("Import Transactions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("Import records", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             earliestExistingDate?.let { cutoff ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -355,12 +358,12 @@ fun AccountEditSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Only import before $cutoff",
+                            text = "Only before ${formatDateWithYear(cutoff)}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "Skips CSV rows overlapping with synced PSD2 dates",
+                            text = "Skips days that already have records",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -390,7 +393,7 @@ fun AccountEditSheet(
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Import CSV / CAMT / MT940 File")
+                Text("Choose a CSV, CAMT or MT940 file")
             }
 
             importError?.let { err ->
@@ -437,7 +440,7 @@ fun AccountEditSheet(
                             enabled = !isImporting,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (isImporting) "Importing..." else "Import ${prev.newBookings} Transactions")
+                            Text(if (isImporting) "Importing..." else "Import ${prev.newBookings} records")
                         }
                     }
                 }
@@ -474,7 +477,7 @@ fun AccountEditSheet(
                     ) {
                         Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Close Account")
+                        Text("Close account")
                     }
                 }
                 OutlinedButton(
@@ -506,7 +509,7 @@ fun AccountEditSheet(
                         onArchive(account.id)
                         onDismiss()
                     },
-                ) { Text("Close Account", color = WalletAmber) }
+                ) { Text("Close account", color = WalletAmber) }
             },
         )
     }
@@ -559,12 +562,12 @@ fun AllAccountsSheet(
             ) {
                 Column {
                     Text(
-                        text = "All Accounts",
+                        text = "Accounts",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "${activeAccounts.size} active · ${archivedAccounts.size} closed",
+                        text = "Tap one to edit it, use the arrows to sort",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -575,16 +578,11 @@ fun AllAccountsSheet(
                         onAddAccount()
                     },
                 ) {
-                    Text("+ Add Account")
+                    Text("Add account")
                 }
             }
 
             if (activeAccounts.isNotEmpty()) {
-                Text(
-                    text = "Active (${activeAccounts.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 activeAccounts.forEachIndexed { idx, acc ->
                     val color = de.girocrab.wallet.ui.components.accountTileColor(acc, idx)
                     androidx.compose.material3.Surface(
@@ -662,13 +660,13 @@ fun AllAccountsSheet(
                 }
             }
 
-            HorizontalDivider()
-            Text(
-                text = "Closed / Archived (${archivedAccounts.size})",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (archivedAccounts.isNotEmpty()) {
+                HorizontalDivider()
+                Text(
+                    text = "Closed (${archivedAccounts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 archivedAccounts.forEach { acc ->
                     androidx.compose.material3.Surface(
                         onClick = {
@@ -759,12 +757,12 @@ fun DuplicatesSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Possible Duplicates (${duplicates.size})",
+                        text = "Possible duplicates (${duplicates.size})",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Merging keeps the bank record and preserves your CSV category, note & tags.",
+                        text = "Merging keeps the record from the bank, with the category, note and labels of the imported one.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -782,13 +780,13 @@ fun DuplicatesSheet(
                 ) {
                     Icon(Icons.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Merge All (${duplicates.size})", fontWeight = FontWeight.Bold)
+                    Text("Merge all (${duplicates.size})", fontWeight = FontWeight.Bold)
                 }
             }
 
             if (duplicates.isEmpty()) {
                 Text(
-                    text = "No duplicate bookings detected.",
+                    text = "No duplicates found.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -824,7 +822,7 @@ fun DuplicatesSheet(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "CSV:  ${dup.imported.bookingDate} · ${dup.imported.counterparty.ifBlank { dup.imported.purpose }}" +
+                                text = "Imported: ${dup.imported.bookingDate} · ${dup.imported.counterparty.ifBlank { dup.imported.purpose }}" +
                                     if (dup.imported.categoryName.isNotBlank()) " (${dup.imported.categoryName})" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -837,7 +835,7 @@ fun DuplicatesSheet(
                                     onClick = { onDismissDuplicate(dup) },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Keep Both")
+                                    Text("Keep both")
                                 }
                                 Button(
                                     onClick = { onMerge(dup) },

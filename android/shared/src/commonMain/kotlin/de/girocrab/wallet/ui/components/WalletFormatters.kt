@@ -57,6 +57,12 @@ fun formatShortDate(isoDate: String): String {
     }
 }
 
+/** For days that may be years ago, such as trades. */
+fun formatDateWithYear(isoDate: String): String {
+    val date = runCatching { LocalDate.parse(isoDate.take(10)) }.getOrNull() ?: return isoDate
+    return if (date == today()) "Today" else date.format(DatePattern("d MMM yyyy"))
+}
+
 fun parseHexColor(hex: String?, fallback: Color = Color(0xFF00B87C)): Color {
     if (hex.isNullOrBlank()) return fallback
     val cleaned = hex.trim().removePrefix("#")
@@ -106,13 +112,13 @@ fun accountKindIcon(kind: AccountKind): ImageVector = when (kind) {
 }
 
 fun accountKindLabel(kind: AccountKind): String = when (kind) {
-    AccountKind.CHECKING -> "Bank Account"
+    AccountKind.CHECKING -> "Bank account"
     AccountKind.SAVINGS -> "Savings"
     AccountKind.TIME_DEPOSIT -> "Investments"
-    AccountKind.BUILDING_SAVINGS -> "Building Savings"
-    AccountKind.CREDIT_CARD -> "Credit Card"
-    AccountKind.PAYMENT_SERVICE -> "Payment Wallet"
-    AccountKind.BROKERAGE -> "Depot"
+    AccountKind.BUILDING_SAVINGS -> "Building savings"
+    AccountKind.CREDIT_CARD -> "Credit card"
+    AccountKind.PAYMENT_SERVICE -> "Payment service"
+    AccountKind.BROKERAGE -> "Investments"
     AccountKind.CASH -> "Cash"
     AccountKind.LOAN -> "Loan"
     AccountKind.ORDER -> "Orders"

@@ -73,7 +73,6 @@ import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.components.parseHexColor
-import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
@@ -364,11 +363,7 @@ private fun BudgetsPreviewCard(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.walletBudgets.take(3).forEach { b ->
                 val ratio = (b.percent / 100.0).toFloat().coerceIn(0f, 1f)
-                val barColor = when {
-                    b.percent >= 100.0 -> WalletExpenseRed
-                    b.percent >= 80.0 -> WalletAmber
-                    else -> WalletEmerald
-                }
+                val barColor = statusColor(b.trackStatus)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -394,6 +389,7 @@ private fun BudgetsPreviewCard(
                     }
                     LinearProgressIndicator(
                         progress = { ratio },
+                        drawStopIndicator = {},
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(7.dp)

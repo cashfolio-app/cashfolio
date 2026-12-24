@@ -51,7 +51,6 @@ import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
-import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
@@ -166,16 +165,12 @@ private fun BudgetsTabContent(
         } else {
             items(state.walletBudgets, key = { it.id }) { budget ->
                 val ratio = (budget.percent / 100.0).toFloat().coerceIn(0f, 1f)
-                val statusColor = when {
-                    budget.percent >= 100.0 -> WalletExpenseRed
-                    budget.percent >= 80.0 -> WalletAmber
-                    else -> WalletEmerald
-                }
+                val statusColor = statusColor(budget.trackStatus)
                 val scopeParts = buildList {
                     add(budget.period.label)
-                    if (budget.categoryIds.isNotEmpty()) add("${budget.categoryIds.size} cat.")
-                    if (budget.accountIds.isNotEmpty()) add("${budget.accountIds.size} acc.")
-                    if (budget.tagIds.isNotEmpty()) add("${budget.tagIds.size} labels")
+                    if (budget.categoryIds.isNotEmpty()) add("${budget.categoryIds.size} ${if (budget.categoryIds.size == 1) "category" else "categories"}")
+                    if (budget.accountIds.isNotEmpty()) add("${budget.accountIds.size} ${if (budget.accountIds.size == 1) "account" else "accounts"}")
+                    if (budget.tagIds.isNotEmpty()) add("${budget.tagIds.size} ${if (budget.tagIds.size == 1) "label" else "labels"}")
                 }
 
                 Card(
@@ -220,6 +215,7 @@ private fun BudgetsTabContent(
                         }
                         LinearProgressIndicator(
                             progress = { ratio },
+                            drawStopIndicator = {},
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(10.dp)

@@ -408,7 +408,7 @@ fun WalletMigrationSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Box(
                     modifier = Modifier
                         .size(42.dp)
@@ -425,7 +425,7 @@ fun WalletMigrationSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Import from Wallet",
+                        text = "Import from another app",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -461,13 +461,13 @@ fun WalletMigrationSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "1-Click API Import (Wallet Premium)",
+                            text = "Everything from Wallet (needs Wallet Premium)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     Text(
-                        text = "Open Wallet Web App → Settings → API, generate a personal token, and paste it below to import all accounts, balances, categories, labels & transfers.",
+                        text = "Brings accounts, balances, categories, labels and transfers. In the Wallet web app, open Settings, then API, create a token and paste it here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -479,7 +479,7 @@ fun WalletMigrationSheet(
                             apiResultError = null
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("BudgetBakers API Token") },
+                        label = { Text("Token") },
                         leadingIcon = {
                             Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
@@ -512,7 +512,7 @@ fun WalletMigrationSheet(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "Your token is never stored and is cleared immediately after import.",
+                            text = "The token is not saved.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -554,7 +554,7 @@ fun WalletMigrationSheet(
                             Spacer(Modifier.width(10.dp))
                             Text(apiProgressText ?: "Importing…", fontWeight = FontWeight.SemiBold)
                         } else {
-                            Text("Import All Accounts & History", fontWeight = FontWeight.Bold)
+                            Text("Import everything", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -616,18 +616,18 @@ fun WalletMigrationSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Import Wallet CSV (Free & Premium)",
+                            text = "Records from a Wallet CSV file",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     Text(
-                        text = "Export your records as CSV from Wallet by BudgetBakers (single or all accounts) and pick the .csv file here.",
+                        text = "Export your records in Wallet and choose the file here. This also works without Premium.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Not included in Wallet's CSV export: initial account balances, closed/archived status, budgets, planned payments, and ETF/investment holdings. Set initial balances in Account Settings (or use 1-Click API Import above for accounts, balances, labels & budgets).",
+                        text = "The file has no starting balances, budgets, planned payments or investments. You can set the starting balance when you edit an account.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -646,7 +646,7 @@ fun WalletMigrationSheet(
                         } else {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Choose Wallet .csv File", fontWeight = FontWeight.SemiBold)
+                            Text("Choose the file", fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (!isImportingCsv && csvStatus != null) {

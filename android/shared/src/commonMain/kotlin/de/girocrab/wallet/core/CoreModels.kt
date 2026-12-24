@@ -347,18 +347,18 @@ enum class ConnectorKind {
 
 /** Errors of the Rust core. Messages match the UniFFI bindings. */
 sealed class CoreException(message: String) : Exception(message) {
-    class Database(val detail: String) : CoreException("detail=$detail")
+    class Database(val detail: String) : CoreException(detail)
     class WrongKey : CoreException("")
     class NotFound(val what: String) : CoreException("what=$what")
-    class InvalidInput(val detail: String) : CoreException("detail=$detail")
+    class InvalidInput(val detail: String) : CoreException(detail)
     class MissingSetting(val key: String) : CoreException("key=$key")
-    class Network(val detail: String) : CoreException("detail=$detail")
-    class Bank(val code: String, val detail: String) : CoreException("code=$code, detail=$detail")
-    class Authentication(val detail: String) : CoreException("detail=$detail")
-    class Protocol(val detail: String) : CoreException("detail=$detail")
-    class BrowserLoginRequired(val detail: String) : CoreException("detail=$detail")
+    class Network(val detail: String) : CoreException(detail)
+    class Bank(val code: String, val detail: String) : CoreException("$detail ($code)")
+    class Authentication(val detail: String) : CoreException(detail)
+    class Protocol(val detail: String) : CoreException(detail)
+    class BrowserLoginRequired(val detail: String) : CoreException(detail)
     class SessionClosed : CoreException("")
-    class BankingBlocked(val detail: String) : CoreException("detail=$detail")
+    class BankingBlocked(val detail: String) : CoreException(detail)
     class SchemaTooNew(val vaultVersion: Long, val appVersion: Long) : CoreException("vaultVersion=$vaultVersion, appVersion=$appVersion")
 }
 

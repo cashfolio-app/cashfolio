@@ -11,16 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
@@ -51,8 +48,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import de.girocrab.wallet.ui.components.FullScreenPage
-import de.girocrab.wallet.ui.components.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,19 +58,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 import de.girocrab.wallet.model.CategoryCatalog
+import de.girocrab.wallet.ui.components.FullScreenPage
+import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.parseHexColor
-import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -163,7 +157,7 @@ fun CategoryManagerSheet(
                         TextButton(onClick = onAutoFixImported) {
                             Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Auto-fix", fontWeight = FontWeight.SemiBold)
+                            Text("Tidy up", fontWeight = FontWeight.SemiBold)
                         }
                     },
                 )
@@ -181,7 +175,7 @@ fun CategoryManagerSheet(
                         value = search,
                         onValueChange = { search = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search categories...") },
+                        placeholder = { Text("Search categories") },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (search.isNotEmpty()) {
@@ -233,14 +227,14 @@ fun CategoryManagerSheet(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (autoCategorizing) "Auto-categorizing…" else "Auto-categorize uncategorized records",
+                                    text = if (autoCategorizing) "Finding categories…" else "Find missing categories",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = WalletEmerald,
                                 )
                                 Text(
                                     text = lastAutoCategorizeResult
-                                        ?: "Matches IBANs, past payees & merchant keywords locally (left unconfirmed)",
+                                        ?: "For records without one. Happens on your phone.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -254,7 +248,7 @@ fun CategoryManagerSheet(
                     item(key = "extra") {
                         Card(
                             shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = WalletAmber.copy(alpha = 0.14f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -262,13 +256,12 @@ fun CategoryManagerSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "Extra / Imported Top-Level (${extraTopLevel.size})",
+                                    text = "Your own and imported (${extraTopLevel.size})",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = WalletAmber,
                                 )
                                 Text(
-                                    text = "Tap one to merge it into an existing category or move it under a parent.",
+                                    text = "Tap one to merge or move it.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -290,9 +283,9 @@ fun CategoryManagerSheet(
                     }
                 }
 
-                item(key = "header_std") {
+                if (standardTopLevel.isNotEmpty()) item(key = "header_std") {
                     Text(
-                        text = "Categories (${standardTopLevel.size})",
+                        text = "From CashFolio (${standardTopLevel.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -357,22 +350,22 @@ fun CategoryManagerSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${cat.transactionCount} transaction${if (cat.transactionCount == 1u) "" else "s"} in current period",
+                        text = "${cat.transactionCount} record${if (cat.transactionCount == 1u) "" else "s"} in this period",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
                         onClick = {
-                            mergingSource = cat
+                            renamingCategory = cat
                             activeCategory = null
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = WalletEmerald),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Merge into existing category…", fontWeight = FontWeight.SemiBold)
+                        Text("Rename")
                     }
                     OutlinedButton(
                         onClick = {
@@ -384,19 +377,19 @@ fun CategoryManagerSheet(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Move under parent…")
+                        Text("Move into another category")
                     }
                     OutlinedButton(
                         onClick = {
-                            renamingCategory = cat
+                            mergingSource = cat
                             activeCategory = null
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Rename")
+                        Text("Merge into another category")
                     }
                     OutlinedButton(
                         onClick = {
@@ -641,8 +634,8 @@ private fun CategoryManagerRow(
             if (subCount > 0 || category.transactionCount > 0u) {
                 Text(
                     text = buildList {
-                        if (subCount > 0) add("$subCount sub")
-                        if (category.transactionCount > 0u) add("${category.transactionCount} rec")
+                        if (subCount > 0) add("$subCount ${if (subCount == 1) "subcategory" else "subcategories"}")
+                        if (category.transactionCount > 0u) add("${category.transactionCount} ${if (category.transactionCount == 1u) "record" else "records"}")
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -720,7 +713,7 @@ fun TagManagerDialog(
                             value = newTagName,
                             onValueChange = { newTagName = it },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("New label name...") },
+                            placeholder = { Text("New label") },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                         )
@@ -739,7 +732,7 @@ fun TagManagerDialog(
 
                 item(key = "hdr_active") {
                     Text(
-                        text = "Active Labels (${activeTags.size})",
+                        text = "Active (${activeTags.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -799,7 +792,7 @@ fun TagManagerDialog(
                     item(key = "hdr_archived") {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Archived Labels (${archivedTags.size})",
+                            text = "Archived (${archivedTags.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -864,7 +857,7 @@ fun TagManagerDialog(
         var text by remember(tag.id) { mutableStateOf(tag.name) }
         AlertDialog(
             onDismissRequest = { renamingTag = null },
-            title = { Text("Rename Label", fontWeight = FontWeight.Bold) },
+            title = { Text("Rename label", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = text,

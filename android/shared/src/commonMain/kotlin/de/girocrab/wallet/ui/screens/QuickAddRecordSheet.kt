@@ -393,13 +393,13 @@ fun QuickAddRecordSheet(
                             }
                             if (!transferHasManualSide) {
                                 Text(
-                                    text = "Both accounts are bank-synced. Pick at least one manual account, or open an existing bank record to mirror it as a transfer.",
+                                    text = "Both accounts sync with your bank, so this transfer will appear by itself. To mark one that is already there, open its record.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WalletExpenseRed,
                                 )
                             } else if (transferHasSyncedSide) {
                                 Text(
-                                    text = "Bank-synced side updates automatically; CashFolio records the neutral transfer on the manual account.",
+                                    text = "The synced account gets its record from the bank. Only the other one is added here.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -485,7 +485,7 @@ fun QuickAddRecordSheet(
                     value = counterparty,
                     onValueChange = { counterparty = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (type == RecordType.TRANSFER) "Label" else "Payee") },
+                    label = { Text(if (type == RecordType.TRANSFER) "Title" else "Payee") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -685,7 +685,7 @@ fun QuickAddRecordSheet(
         }
         val selectedId = if (target == AccountPickerTarget.FROM) fromAccountId else toAccountId
         AccountPickerDialog(
-            title = if (target == AccountPickerTarget.FROM) "Select Account" else "Transfer To",
+            title = if (target == AccountPickerTarget.FROM) "Choose account" else "To which account?",
             accounts = options,
             selectedId = selectedId,
             privacyMode = privacyMode,
@@ -784,7 +784,7 @@ fun AccountSelectorCard(
 internal fun CategoryPickerDialog(
     categories: List<Category>,
     selectedId: Long?,
-    title: String = "Select Category",
+    title: String = "Choose category",
     parentsOnly: Boolean = false,
     topLevelOptionLabel: String? = null,
     onDismiss: () -> Unit,
@@ -819,7 +819,6 @@ internal fun CategoryPickerDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 600.dp),
@@ -991,7 +990,7 @@ internal fun CategoryPickerDialog(
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Text(
-                                        text = "General ($parentLabel)",
+                                        text = "$parentLabel in general",
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1111,7 +1110,6 @@ fun MultiCategoryPickerDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 600.dp),
@@ -1269,7 +1267,7 @@ fun MultiCategoryPickerDialog(
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        text = "General ($parentLabel)",
+                                        text = "$parentLabel in general",
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1372,7 +1370,6 @@ fun MultiAccountPickerDialog(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 560.dp),

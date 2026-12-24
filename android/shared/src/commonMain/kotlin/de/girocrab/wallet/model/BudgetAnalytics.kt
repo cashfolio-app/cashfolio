@@ -139,6 +139,12 @@ object BudgetAnalytics {
         BudgetPeriod.YEARLY -> "${start.year}"
     }
 
+    /** What will be spent by the end: known payments ahead, or more if spending goes on as it did so far. */
+    fun forecastCents(spentCents: Long, daysElapsed: Int, remainingDays: Int, plannedCents: Long): Long {
+        if (remainingDays <= 0) return spentCents
+        return spentCents + maxOf(plannedCents, spentCents / daysElapsed.coerceAtLeast(1) * remainingDays)
+    }
+
     fun classifyTrackStatus(
         spentCents: Long,
         forecastedTotalCents: Long,
@@ -329,9 +335,13 @@ object BudgetAnalytics {
         val avgDailyCents = spentCents / daysElapsed.coerceAtLeast(1)
 
         // Planned payments for remaining days in the current period
+        // They have no category or labels, so a limited budget only counts payees it already had expenses from.
+        val payees = allMatchingExpenses.map { it.booking.counterparty.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val limited = budget.categoryIds.isNotEmpty() || budget.tagIds.isNotEmpty()
         val plannedCents = if (remainingDays > 0) {
             plannedPayments
                 .asSequence()
+                .filter { !limited || it.counterparty.trim().lowercase() in payees }
                 .filter { it.amountCents < 0L }
                 .filter { budget.accountIds.isEmpty() || it.accountId in budget.accountIds }
                 .filter { p ->
@@ -343,12 +353,8 @@ object BudgetAnalytics {
             0L
         }
 
-        val otherEstimateCents = if (remainingDays > 0) {
-            (avgDailyCents * remainingDays - plannedCents).coerceAtLeast(0L)
-        } else {
-            0L
-        }
-        val forecastedTotalCents = spentCents + plannedCents + otherEstimateCents
+        val forecastedTotalCents = forecastCents(spentCents, daysElapsed, remainingDays, plannedCents)
+        val otherEstimateCents = forecastedTotalCents - spentCents - plannedCents
         val trackStatus = classifyTrackStatus(spentCents, forecastedTotalCents, budget.amountCents)
 
         // vs past period to date

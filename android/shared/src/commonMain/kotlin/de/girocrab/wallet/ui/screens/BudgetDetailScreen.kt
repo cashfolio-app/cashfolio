@@ -112,7 +112,7 @@ private val shortAxisDateFmt = DatePattern("d MMM")
 private fun formatAxisDate(iso: String): String =
     runCatching { LocalDate.parse(iso.take(10)).format(shortAxisDateFmt) }.getOrDefault(iso.take(10))
 
-private fun statusColor(status: BudgetTrackStatus): Color = when (status) {
+internal fun statusColor(status: BudgetTrackStatus): Color = when (status) {
     BudgetTrackStatus.ON_TRACK -> WalletEmerald
     BudgetTrackStatus.TRENDING_OVER -> WalletAmber
     BudgetTrackStatus.OVER_BUDGET -> WalletExpenseRed
@@ -324,7 +324,6 @@ private fun BudgetPeriodPagerBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
         shadowElevation = 4.dp,
     ) {
         Column {
@@ -459,6 +458,7 @@ private fun BudgetSummaryCard(
         BigAmount(money(abs(snapshot.remainingCents)), if (over) WalletExpenseRed else MaterialTheme.colorScheme.onSurface)
         LinearProgressIndicator(
             progress = { spentRatio },
+            drawStopIndicator = {},
             modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
             color = accent,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
