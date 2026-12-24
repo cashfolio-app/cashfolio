@@ -1,5 +1,5 @@
 # Fills in the App Store page. It never submits the app for review and never uploads a build:
-# builds come from .github/workflows/ios-testflight.yml, submitting is done by hand.
+# builds are uploaded separately, submitting is done by hand.
 platform :ios do
   desc "Upload the App Store texts and screenshots"
   lane :store_page do

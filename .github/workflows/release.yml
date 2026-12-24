@@ -10,10 +10,6 @@ on:
         description: "Release version tag (e.g. v1.0.0)"
         required: true
         default: "v1.0.0"
-      play_track:
-        description: "Google Play track (internal, alpha, beta, production)"
-        required: true
-        default: "internal"
 
 permissions:
   contents: write
@@ -112,24 +108,3 @@ jobs:
           files: |
             dist/CashFolio-${{ steps.ver.outputs.tag }}.apk
             dist/SHA256SUMS.txt
-
-      - name: Check Google Play credentials
-        id: play_creds
-        env:
-          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          if [ -n "$PLAY_JSON" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload Play AAB to Google Play Console
-        if: steps.play_creds.outputs.enabled == 'true'
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: de.cashfolio.app
-          releaseFiles: dist/CashFolio-${{ steps.ver.outputs.tag }}.aab
-          tracks: ${{ inputs.play_track || 'internal' }}
-          status: completed
