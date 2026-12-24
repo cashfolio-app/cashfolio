@@ -37,12 +37,12 @@ plugins {
 
 android {
     namespace = "de.girocrab.wallet"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.cashfolio.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = System.getenv("CASHFOLIO_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = System.getenv("CASHFOLIO_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
