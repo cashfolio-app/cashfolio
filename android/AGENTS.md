@@ -25,7 +25,7 @@
 ## 4. Shared Code (`android/shared`)
 - App logic and screens live in `shared/src/commonMain` and also run on iOS: no `java.*`, `android.*` or `uniffi.*` there. Use the helpers in `de.girocrab.wallet.platform`.
 - The core is called through `WalletCore`. Add calls in `tools/generate-wallet-core.py` and run it; never edit the generated files.
-- After core changes run `scripts/build-bridge-host.sh` and `./gradlew :shared:jvmTest`. See `docs/ios-handoff.md` for iOS.
+- After core changes run `scripts/build-bridge-host.sh` and `./gradlew :shared:jvmTest`.
 
 ## 5. Build, Install & Privacy Constraints
 - Always build with Java 21:
