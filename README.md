@@ -1,12 +1,12 @@
 # CashFolio
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="CashFolio — Private Personal Finance, Budgets & Bank Sync" width="760" />
+  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="CashFolio" width="760" />
 </p>
 
-**Private, local-first personal finance, banking & portfolio tracking for Android.**
+An open-source Android app for tracking bank accounts, budgets, and ETF/stock portfolios locally on your phone.
 
-CashFolio keeps your entire financial life in an **encrypted on-device vault** — with zero cloud accounts, zero telemetry, zero ads, and full control over your data. Built with Kotlin & Jetpack Compose (`android/`) on top of the platform-independent Rust core (`core/girocrab-core/`, based on [`girocrab-core`](https://github.com/GiroCrab/GiroCrab)).
+Everything is stored in an encrypted SQLCipher database (`AES-256`) on the device. There is no cloud account, no backend server, no analytics, and no ads. The UI is written in Kotlin/Jetpack Compose (`android/`) on top of a Rust core (`core/girocrab-core/`, based on [girocrab-core](https://github.com/GiroCrab/GiroCrab)).
 
 ## Screenshots
 
@@ -18,78 +18,45 @@ CashFolio keeps your entire financial life in an **encrypted on-device vault** �
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-Portfolio.png" alt="ETF Portfolio" width="18%" />
 </p>
 
----
+## Features
 
-## Highlights
-
-- **100% On-Device AES-256 SQLCipher Vault** — Your accounts, transactions, splits, budgets, and portfolio holdings are stored locally in a SQLCipher-encrypted SQLite database unlocked via passphrase or Android Biometrics. Nothing leaves your phone unless you explicitly initiate a sync or export.
-- **Zero Telemetry & Zero Cloud** — No user accounts, no proprietary sync servers, no analytics SDKs, no ad networks, and no crash reporters.
-- **Direct Bank Sync (FinTS 3.0 & Enable Banking PSD2)** — Connect directly from your device to German/European banks via **FinTS 3.0 / HBCI** or **Enable Banking PSD2** without routing credentials through a third-party cloud backend.
-- **Live & Historical ETF / Stock Portfolio Tracking** — Track positions, buy/sell trades, dividends, cost basis, and historical performance charts with anonymous ticker/ISIN quote lookups (Yahoo Finance & OpenFIGI).
-- **Statistics & Budgets** — Interactive breakdowns across **Balance, Outlook, Cash Flow, Spending, Credit, Reports, and Portfolio** with smooth monotone charts, neutral-transfer exclusion, split-transaction expansion, multi-level category trees, and recurring budgets.
-- **Smart On-Device Auto-Categorizer** — Rule-based and history-aware local categorization that learns from your past bookings entirely offline.
-- **1-Click Migration from Wallet by BudgetBakers** — Import your full history in minutes either via a one-time **BudgetBakers API token** (used in-memory only and never stored) or **multi-account CSV export**.
-
----
+- **Local encrypted vault**: All accounts, transactions, splits, budgets, and holdings stay in a local SQLCipher database protected by passphrase or biometrics.
+- **Direct bank sync**: Connects directly from your device to German and European banks via FinTS 3.0 / HBCI or Enable Banking (PSD2), or works completely offline for manual accounts.
+- **Budgets and statistics**: Recurring budgets with pacing and forecasts, plus charts for balance history, cash flow, spending by category/label, outlook, and reports.
+- **Portfolio tracking**: Track stocks and ETFs with daily historical EUR valuation using public ISIN/ticker lookups (Yahoo Finance / OpenFIGI).
+- **Daily workflow**: Split transactions, transfers, custom categories, labels, local auto-categorization, encrypted backups, and import from Wallet by BudgetBakers (CSV or one-time API token).
 
 ## Building from Source
 
-### Prerequisites
+Requirements: JDK 21, Android SDK (API 35) + NDK, Rust toolchain, and `cargo-ndk`.
 
-- **JDK 21** (required for Gradle 8.x; set `JAVA_HOME` if your system defaults to another JDK)
-- **Android SDK** (API 35, `minSdk 26`) and **Android NDK** (`ANDROID_NDK_HOME`)
-- **Rust toolchain** (`rustup`) and **`cargo-ndk`** (`cargo install cargo-ndk`)
-
-### 1. Build the Rust Core (`libgirocrab_core.so`) & UniFFI Bindings
-
-From the repository root:
+1. Build the Rust core and UniFFI bindings:
 
 ```bash
-# Release build for Android ABIs (arm64-v8a, armeabi-v7a, x86_64) + UniFFI Kotlin bindings
-scripts/build-rust-android.sh
-
-# Or target specific ABIs only:
 scripts/build-rust-android.sh --abi arm64-v8a --abi armeabi-v7a
 ```
 
-#### FinTS 3.0 Product Registration ID (`FINTS_PRODUCT_ID`)
+FinTS 3.0 requires a registered DK Product ID (`FINTS_PRODUCT_ID=...`) at build time. Without it, the app still builds and runs with offline accounts, CSV/API imports, PSD2 sync, budgets, stats, and portfolio tracking.
 
-FinTS 3.0 banking connections require a DK-registered FinTS Product ID. For official releases, `FINTS_PRODUCT_ID` is injected as an environment variable at build time and **is never committed to git**:
-
-```bash
-FINTS_PRODUCT_ID="YOUR_FINTS_PRODUCT_ID" \
-  scripts/build-rust-android.sh --abi arm64-v8a --abi armeabi-v7a
-```
-
-Community and self-hosted builds without a registered ID compile cleanly and retain full offline vault, CSV/BudgetBakers import, Enable Banking PSD2, budgeting, statistics, and portfolio functionality.
-
-### 2. Build the Android App
-
-From `android/`:
+2. Build the Android app:
 
 ```bash
-# Release APK (GitHub Releases / IzzyOnDroid)
-./gradlew assembleRelease
-
-# Google Play release App Bundle (.aab)
-./gradlew bundleRelease
+cd android
+./gradlew assembleRelease   # or bundleRelease
 ```
 
-> **Tip (Linux with JDK 25+ installed):** Prefix Gradle commands with `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64` if your default system Java is newer than JDK 21.
+To regenerate the store screenshots locally (runs on JVM via Robolectric, no emulator needed):
 
-For signed release builds, provide a local (gitignored) `android/keystore.properties` — see [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) for the full signing and publishing workflow.
+```bash
+./scripts/generate-screenshots.sh
+```
 
----
+See [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for signing and release steps.
 
 ## Privacy
 
-CashFolio collects **zero** personal or usage data. Read the full [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for details on local encryption and user-initiated network connections.
+CashFolio collects no user data. Details on local storage and user-triggered network requests are in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
----
+## License
 
-## License & Attribution
-
-CashFolio is free and open-source software licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**.
-
-- **Core Engine**: Built on [`girocrab-core`](https://github.com/GiroCrab/GiroCrab), licensed under GPL-3.0-or-later.
-- **Third-Party Libraries & Notices**: See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for the full list of open-source dependencies and their licenses.
+Licensed under [GPL-3.0-or-later](LICENSE). Built on [girocrab-core](https://github.com/GiroCrab/GiroCrab); third-party notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

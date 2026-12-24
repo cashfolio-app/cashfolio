@@ -104,7 +104,7 @@ fun StorePoster(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 26.dp, bottom = 14.dp),
+                .padding(top = 20.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Editorial headline & subtitle
@@ -117,25 +117,25 @@ fun StorePoster(
                 Text(
                     text = headline,
                     color = headlineColor,
-                    fontSize = 27.sp,
-                    lineHeight = 30.sp,
+                    fontSize = 26.sp,
+                    lineHeight = 29.sp,
                     letterSpacing = (-0.5).sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
                 )
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = subtitle,
                     color = subtitleColor,
-                    fontSize = 13.sp,
-                    lineHeight = 17.5.sp,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.5.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.widthIn(max = 304.dp),
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Full Android phone shell (rounded corners & side buttons visible)
             AndroidPhoneShell(
@@ -212,15 +212,15 @@ private fun AndroidPhoneShell(
     statusBarTime: String,
     screen: @Composable () -> Unit,
 ) {
-    val shellWidth = 290.dp
-    val shellHeight = 476.dp
+    val shellWidth = 248.dp
+    val shellHeight = 492.dp
     val bezelThickness = 6.dp
-    val innerWidth = shellWidth - bezelThickness * 2 // 278dp
-    val outerCorner = 34.dp
-    val innerCorner = 28.dp
+    val innerWidth = shellWidth - bezelThickness * 2 // 236dp
+    val outerCorner = 32.dp
+    val innerCorner = outerCorner - bezelThickness // strictly concentric 26dp
 
-    // Target realistic Android phone width (412dp Pixel/Galaxy logical width) scaled cleanly via LocalDensity
-    val targetLogicalWidthDp = 412f
+    // Target realistic Android phone width (392dp Pixel logical width) scaled cleanly via LocalDensity
+    val targetLogicalWidthDp = 392f
     val scaleFactor = innerWidth.value / targetLogicalWidthDp
 
     Box(
@@ -268,45 +268,49 @@ private fun AndroidPhoneShell(
                 )
                 .padding(bezelThickness),
         ) {
-            // Clipped inner phone display
+            // Clipped inner phone display (clip in parent density so innerCorner is strictly concentric)
             val parentDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(
-                    density = parentDensity.density * scaleFactor,
-                    fontScale = parentDensity.fontScale,
-                ),
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(innerCorner)),
             ) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(innerCorner)),
-                    color = MaterialTheme.colorScheme.background,
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = parentDensity.density * scaleFactor,
+                        fontScale = parentDensity.fontScale,
+                    ),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            AndroidStatusBar(
-                                time = statusBarTime,
-                                backgroundColor = statusBarColor,
-                            )
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                AndroidStatusBar(
+                                    time = statusBarTime,
+                                    backgroundColor = statusBarColor,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                ) {
+                                    screen()
+                                }
+                            }
+
+                            // Bottom Android gesture navigation pill
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                            ) {
-                                screen()
-                            }
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 7.dp)
+                                    .width(112.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0xFF1A1F24).copy(alpha = 0.65f)),
+                            )
                         }
-
-                        // Bottom Android gesture navigation pill
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 7.dp)
-                                .width(112.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Color(0xFF1A1F24).copy(alpha = 0.65f)),
-                        )
                     }
                 }
             }
