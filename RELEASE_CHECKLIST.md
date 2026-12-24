@@ -41,7 +41,7 @@ Step-by-step checklist for signing, building, and publishing **CashFolio** (`de.
   ```bash
   scripts/build-rust-android.sh --check --abi arm64-v8a --abi armeabi-v7a
   ```
-- [ ] Confirm `versionCode` and `versionName` in `android/app/build.gradle.kts` are bumped for this release.
+- [ ] Choose the next version, the same for Android and iOS. The tag sets it: `v1.1.0` releases both, `ios-v1.1.0-2` uploads another iOS build of 1.1.0. Build numbers are set automatically.
 
 ---
 
