@@ -4,6 +4,9 @@ import de.girocrab.wallet.ui.components.LocalIosStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +71,18 @@ private val DarkColors = darkColorScheme(
 /** Smaller corners for dialogs and sheets, as on iOS. */
 private val IosShapes = Shapes(extraLarge = RoundedCornerShape(14.dp))
 
+/** Material spaces letters for Roboto; the iOS system font brings its own spacing. */
+private val IosTypography = Typography().run {
+    fun TextStyle.tight() = copy(letterSpacing = 0.sp)
+    Typography(
+        displayLarge.tight(), displayMedium.tight(), displaySmall.tight(),
+        headlineLarge.tight(), headlineMedium.tight(), headlineSmall.tight(),
+        titleLarge.tight(), titleMedium.tight(), titleSmall.tight(),
+        bodyLarge.tight(), bodyMedium.tight(), bodySmall.tight(),
+        labelLarge.tight(), labelMedium.tight(), labelSmall.tight(),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GiroWalletTheme(
@@ -78,6 +93,7 @@ fun GiroWalletTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         shapes = if (ios) IosShapes else MaterialTheme.shapes,
+        typography = if (ios) IosTypography else MaterialTheme.typography,
     ) {
         if (ios) {
             // iOS controls don't ripple when touched

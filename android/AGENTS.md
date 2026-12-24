@@ -22,8 +22,13 @@
   - Expand split transactions into their individual parts and walk arbitrary-depth (3+ level) category hierarchies to their root.
   - Use Fritsch–Carlson monotone cubic interpolation for line plots, real aligned Y-axis ticks (`niceAxisBounds`), interactive tap/drag scrubbing, and always show the year on period/axis labels when outside the current year or spanning years.
 
-## 4. Build, Install & Privacy Constraints
-- System Java may be Java 25 (incompatible with Gradle 8.10.2). Always build with Java 21:
+## 4. Shared Code (`android/shared`)
+- App logic and screens live in `shared/src/commonMain` and also run on iOS: no `java.*`, `android.*` or `uniffi.*` there. Use the helpers in `de.girocrab.wallet.platform`.
+- The core is called through `WalletCore`. Add calls in `tools/generate-wallet-core.py` and run it; never edit the generated files.
+- After core changes run `scripts/build-bridge-host.sh` and `./gradlew :shared:jvmTest`. See `docs/ios-handoff.md` for iOS.
+
+## 5. Build, Install & Privacy Constraints
+- Always build with Java 21:
   ```bash
   cd android && JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew assembleDebug --no-daemon
   ```

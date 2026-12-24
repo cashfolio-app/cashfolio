@@ -48,8 +48,8 @@ class WalletLogicTest {
             "N26;Software, apps, games;EUR;11.15;11.15;Expense;Transfer;\"GITLAB\nINC.\";2026-05-01T00:00:00.000Z;false;GITLAB;\n" +
             "Cash;Transfer, withdraw;EUR;50.00;50.00;Income;Transfer;Save;2026-05-02T00:00:00.000Z;true;Me;\n"
 
-        val outBytes = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csv.toByteArray(Charsets.UTF_8), "export.csv")
-        val outText = outBytes.toString(Charsets.UTF_8)
+        val outBytes = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csv.encodeToByteArray(), "export.csv")
+        val outText = outBytes.decodeToString()
         val records = WalletCategoryCatalog.splitCsvRecords(outText)
 
         assertEquals(3, records.size)
@@ -852,7 +852,7 @@ class WalletLogicTest {
         val parsed = BudgetBakersApiImporter.parseRecordsJson(json)
         val csvBytes = BudgetBakersApiImporter.recordsToWalletCsv("Main Checking", parsed)
         val preprocessed = WalletCategoryCatalog.preprocessWalletCsvIfApplicable(csvBytes, "Main_Checking.csv")
-        val outText = preprocessed.toString(Charsets.UTF_8)
+        val outText = preprocessed.decodeToString()
         val rows = WalletCategoryCatalog.splitCsvRecords(outText)
 
         assertEquals(3, rows.size)
@@ -1002,10 +1002,10 @@ class WalletLogicTest {
             N26;Others;EUR;50.00;50.00;Income;Transfer;Refund;2026-05-03T10:00:00.000Z;false;Friend;
         """.trimIndent()
 
-        val split = WalletCategoryCatalog.splitWalletCsvByAccount(multiCsv.toByteArray(Charsets.UTF_8), "wallet_all.csv")
+        val split = WalletCategoryCatalog.splitWalletCsvByAccount(multiCsv.encodeToByteArray(), "wallet_all.csv")
         assertTrue(split != null && split.size == 2, "Expected multi-account map")
-        val n26Rows = WalletCategoryCatalog.splitCsvRecords(split!!["N26"]!!.toString(Charsets.UTF_8))
-        val ingRows = WalletCategoryCatalog.splitCsvRecords(split["ING Giro"]!!.toString(Charsets.UTF_8))
+        val n26Rows = WalletCategoryCatalog.splitCsvRecords(split!!["N26"]!!.decodeToString())
+        val ingRows = WalletCategoryCatalog.splitCsvRecords(split["ING Giro"]!!.decodeToString())
         assertEquals(3, n26Rows.size) // header + 2 N26 rows
         assertTrue(n26Rows[1].contains("Line 1\nLine 2"))
         assertEquals(2, ingRows.size) // header + 1 ING row
@@ -1025,7 +1025,7 @@ class WalletLogicTest {
         val unsignedExpense = BudgetBakersApiImporter.parseRecordsJson(
             """[{"id":"u1","accountId":"a1","amount":{"value":19.95,"currencyCode":"EUR"},"recordDate":"2026-05-01T10:00:00Z","category":{"name":"Groceries"},"recordType":"expense","transfer":false}]""",
         )
-        val csv = BudgetBakersApiImporter.recordsToWalletCsv("Giro", unsignedExpense).toString(Charsets.UTF_8)
+        val csv = BudgetBakersApiImporter.recordsToWalletCsv("Giro", unsignedExpense).decodeToString()
         assertTrue(csv.contains(";19.95;19.95;Expense;"), "Expected Expense row for unsigned expense, got: $csv")
 
         // Real BudgetBakers /v1/api/accounts shape with `balance` and `isInvestmentAccount`

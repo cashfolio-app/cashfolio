@@ -1,0 +1,80 @@
+# XcodeGen project. Create CashFolio.xcodeproj with `xcodegen generate`; it is not committed.
+name: CashFolio
+options:
+  bundleIdPrefix: de.cashfolio
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  GiroCrabCore:
+    path: ../generated/GiroCrabCorePackage
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # The Rust and Kotlin libraries are only built for Apple Silicon
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+targets:
+  CashFolio:
+    type: application
+    platform: iOS
+    sources: [CashFolio]
+    dependencies:
+      - package: GiroCrabCore
+      - sdk: WebKit.framework
+      - sdk: LocalAuthentication.framework
+      - sdk: UniformTypeIdentifiers.framework
+    preBuildScripts:
+      - name: Build shared Kotlin code
+        basedOnDependencyAnalysis: false
+        script: |
+          if [ "YES" = "$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED" ]; then exit 0; fi
+          cd "$SRCROOT/../android"
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.cashfolio.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: $(inherited) -framework CashFolioShared -lc++
+    info:
+      path: CashFolio/Info.plist
+      properties:
+        CFBundleDisplayName: CashFolio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Lets Compose draw at 120 Hz
+        CADisableMinimumFrameDurationOnPhone: true
+        NSFaceIDUsageDescription: Unlocks your encrypted finances on this iPhone.
+        CFBundleURLTypes:
+          - CFBundleURLName: de.cashfolio.app.callback
+            CFBundleURLSchemes: [cashfolio, girowallet]
+  CashFolioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [CashFolioTests]
+    dependencies: [target: CashFolio]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        # Uses the Kotlin code inside the app instead of linking a second copy
+        FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../android/shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+  CashFolioUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [CashFolioUITests]
+    dependencies: [target: CashFolio]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  CashFolio:
+    build:
+      targets: {CashFolio: all}
+    test:
+      targets: [CashFolioTests, CashFolioUITests]

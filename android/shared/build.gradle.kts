@@ -68,6 +68,8 @@ kotlin {
                 implementation(compose.desktop.currentOs)
                 implementation("net.java.dev.jna:jna:5.17.0")
                 implementation(kotlin("reflect"))
+                implementation("org.jetbrains.compose.ui:ui-test:1.13.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
             }
         }
         iosMain.dependencies {
@@ -79,4 +81,9 @@ kotlin {
 tasks.withType<Test>().configureEach {
     systemProperty("jna.library.path", bridge.resolve("debug").path)
     inputs.files(bridge.resolve("debug/libgirocrab_core.so")).withPropertyName("bridgeLibrary")
+}
+
+// Kotlin 2.4.21 fails incrementally here ("FqNames can't be derived from DirtyData")
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().matching { it.name == "compileTestKotlinJvm" }.configureEach {
+    incremental = false
 }

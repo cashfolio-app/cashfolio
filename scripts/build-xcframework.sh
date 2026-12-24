@@ -14,6 +14,7 @@
 #   scripts/build-xcframework.sh --no-sim      # macOS + iOS device only (skips aarch64-apple-ios-sim;
 #                                              # enough for archive/TestFlight, not for the iOS simulator)
 #   scripts/build-xcframework.sh --debug       # unoptimised libraries
+#   scripts/build-xcframework.sh --wallet-bridge  # with the JSON bridge the CashFolio iOS app needs
 #   scripts/build-xcframework.sh --check       # only compare generated/.stamp with the
 #                                              # current core sources; exit 1 if stale
 #       --check --need-ios                     # also require an iOS device slice
@@ -60,17 +61,19 @@ NEED_IOS=0
 NEED_SIM=0
 STRICT_ENV=0
 PROFILE=release
+FEATURES=""
 for arg in "$@"; do
   case "$arg" in
     --macos-only) MACOS_ONLY=1 ;;
     --ios) FORCE_IOS=1 ;;
     --debug) PROFILE=debug ;;
+    --wallet-bridge) FEATURES="wallet-bridge" ;;
     --check) CHECK_ONLY=1 ;;
     --no-sim) NO_SIM=1 ;;
     --need-ios) NEED_IOS=1 ;;
     --need-sim) NEED_SIM=1 ;;
     --strict-env) STRICT_ENV=1 ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -168,6 +171,7 @@ TARGET_DIR="${GIROCRAB_TARGET_DIR:-$ROOT/target/apple}"
 OUT="$ROOT/generated/GiroCrabCorePackage"
 BUILD_FLAGS=()
 [[ "$PROFILE" == "release" ]] && BUILD_FLAGS+=(--release)
+[[ -n "$FEATURES" ]] && BUILD_FLAGS+=(--features "$FEATURES")
 
 export IPHONEOS_DEPLOYMENT_TARGET=18.0
 
@@ -235,7 +239,7 @@ INCLUDE_IOS=$(( MACOS_ONLY == 0 || FORCE_IOS == 1 ))
 INCLUDE_SIM=$(( INCLUDE_IOS == 1 && NO_SIM == 0 ))
 # Fingerprints of the sources the iOS slices in $TARGET_DIR were built from
 # (device + simulator, resp. device only).
-IOS_FP="$(combine_fingerprint "$FINGERPRINT" "$(env_fingerprint)")"
+IOS_FP="$(combine_fingerprint "$FINGERPRINT" "$(env_fingerprint)$FEATURES")"
 IOS_STAMP="$TARGET_DIR/ios-slices-$PROFILE.fingerprint"
 IOS_DEVICE_STAMP="$TARGET_DIR/ios-device-$PROFILE.fingerprint"
 if [[ $INCLUDE_SIM -eq 1 ]]; then
@@ -308,6 +312,7 @@ SLICES=macos
   echo "slices=$SLICES"
   echo "profile=$PROFILE"
   echo "env=$(env_fingerprint)"
+  echo "features=$FEATURES"
 } > "$STAMP"
 
 echo "==> Done: $OUT"

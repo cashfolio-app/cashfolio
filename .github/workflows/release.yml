@@ -84,7 +84,7 @@ jobs:
           CASHFOLIO_KEY_ALIAS: ${{ secrets.CASHFOLIO_KEY_ALIAS }}
           CASHFOLIO_KEY_PASSWORD: ${{ secrets.CASHFOLIO_KEY_PASSWORD }}
         run: |
-          ./gradlew testDebugUnitTest --no-daemon --max-workers=2
+          ./gradlew :shared:jvmTest testDebugUnitTest --no-daemon --max-workers=2
           ./gradlew bundleRelease --no-daemon --max-workers=2
           ./gradlew assembleRelease --no-daemon --max-workers=2
 

@@ -22,7 +22,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Run girocrab-core unit tests
-        run: cargo test --manifest-path core/girocrab-core/Cargo.toml --lib -- wallet_ext schema
+        run: cargo test --manifest-path core/girocrab-core/Cargo.toml --lib --features wallet-bridge -- wallet_ext wallet_bridge schema
 
   android-build-and-test:
     name: Android Build & Unit Tests
@@ -53,7 +53,21 @@ jobs:
       - name: Build Rust core (arm64-v8a) & UniFFI bindings
         run: ./scripts/build-rust-android.sh --abi arm64-v8a
 
+      - name: Check that shared code only uses our own core interface
+        run: |
+          python3 tools/generate-wallet-core.py --check
+          if grep -rn "uniffi\." android/shared/src/commonMain android/shared/src/iosMain android/app/src --include='*.kt' --exclude-dir=generated; then
+            echo "::error::Use de.girocrab.wallet.core instead of the UniFFI bindings"; exit 1
+          fi
+
+      - name: Build Rust core for the adapter comparison
+        run: ./scripts/build-bridge-host.sh
+
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test shared code and compile it for iOS
+        working-directory: android
+        run: ./gradlew :shared:jvmTest :shared:compileKotlinIosArm64 --no-daemon --max-workers=2
 
       - name: Run Kotlin unit tests & debug build
         working-directory: android
