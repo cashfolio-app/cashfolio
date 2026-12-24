@@ -51,6 +51,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import de.girocrab.wallet.ui.components.FullScreenPage
 import de.girocrab.wallet.ui.components.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,8 +67,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 import de.girocrab.wallet.model.CategoryCatalog
@@ -139,10 +138,7 @@ fun CategoryManagerSheet(
         topLevel.filter { it.editName.lowercase() in standardParentNames }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    FullScreenPage(onBack = onDismiss) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             snackbarHost = { SnackbarHost(dialogSnackbarHostState) },
@@ -150,9 +146,9 @@ fun CategoryManagerSheet(
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Manage Categories", fontWeight = FontWeight.Bold)
+                            Text("Categories", fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Tap any category to merge, move, rename, or delete",
+                                text = "Tap one to change it",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -684,19 +680,16 @@ fun TagManagerDialog(
     var renamingTag by remember { mutableStateOf<de.girocrab.wallet.core.Tag?>(null) }
     var deletingTag by remember { mutableStateOf<de.girocrab.wallet.core.Tag?>(null) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    FullScreenPage(onBack = onDismiss) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Manage Labels & Tags", fontWeight = FontWeight.Bold)
+                            Text("Labels", fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Archive old labels to hide them from pickers",
+                                text = "Archive old ones to hide them",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

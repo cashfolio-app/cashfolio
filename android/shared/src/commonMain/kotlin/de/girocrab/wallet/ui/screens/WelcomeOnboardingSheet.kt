@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,8 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import de.girocrab.wallet.ui.components.FullScreenPage
 import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
@@ -103,10 +102,7 @@ fun WelcomeOnboardingDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onSkip,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    FullScreenPage(onBack = onSkip) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -114,7 +110,7 @@ fun WelcomeOnboardingDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
+                    .safeDrawingPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -32,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,8 +59,8 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.TransactionSplit
+import de.girocrab.wallet.model.ActiveFilter
 import de.girocrab.wallet.model.FilterTemplate
-import de.girocrab.wallet.model.RecordFilterDirection
 import de.girocrab.wallet.model.SplitTransferLink
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.ui.components.formatMoney
@@ -84,7 +81,7 @@ fun RecordsScreen(
     onOpenDuplicates: () -> Unit,
     onApplyTemplate: (FilterTemplate?) -> Unit = {},
     onClearAllFilters: () -> Unit = {},
-    onOpenFilterSheet: () -> Unit = {},
+    onRemoveFilter: (ActiveFilter) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -168,12 +165,35 @@ fun RecordsScreen(
                 )
             }
 
-            InstantFilterTemplatesBar(
+            FilterChipsBar(
                 state = state,
+                forRecords = true,
                 onApplyTemplate = onApplyTemplate,
                 onClearAllFilters = onClearAllFilters,
-                onOpenFilterSheet = onOpenFilterSheet,
+                onRemoveFilter = onRemoveFilter,
             )
+
+            if (state.bookings.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    val count = state.bookings.size
+                    Text(
+                        text = if (count == 1) "1 record" else "$count records",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // Amounts in different currencies cannot be added up
+                    state.bookings.map { it.currency }.distinct().singleOrNull()?.let { currency ->
+                        Text(
+                            text = "Total " + formatMoney(state.bookings.sumOf { it.amountCents }, currency, state.privacyMode, showPlus = true),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
 
             if (state.possibleDuplicates.isNotEmpty()) {
                 Card(

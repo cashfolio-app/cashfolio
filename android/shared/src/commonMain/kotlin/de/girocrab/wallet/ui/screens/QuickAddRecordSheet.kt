@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -82,10 +87,12 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.Tag
 import de.girocrab.wallet.model.RecordType
+import de.girocrab.wallet.platform.SystemBackHandler
 import de.girocrab.wallet.platform.minusDays
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
+import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountKindLabel
@@ -198,11 +205,17 @@ fun QuickAddRecordSheet(
         onDismiss()
     }
 
+    val changed = amountText.isNotEmpty() || counterparty.isNotBlank() || note.isNotBlank() || selectedTagIds.isNotEmpty()
+    var askDiscard by remember { mutableStateOf(false) }
+    val close = { if (changed) askDiscard = true else onDismiss() }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !changed),
     ) {
+        DiscardChanges(changed, askDiscard, { askDiscard = it }, onDismiss)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -210,7 +223,7 @@ fun QuickAddRecordSheet(
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = close, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close")
                     }
                     Spacer(Modifier.width(4.dp))
@@ -607,7 +620,7 @@ fun QuickAddRecordSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding(),
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
             ) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 Button(
@@ -802,6 +815,7 @@ internal fun CategoryPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        SystemBackHandler(enabled = navStack.isNotEmpty()) { navStack = navStack.dropLast(1) }
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -1093,6 +1107,7 @@ fun MultiCategoryPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        SystemBackHandler(enabled = navStack.isNotEmpty()) { navStack = navStack.dropLast(1) }
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,

@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,6 +88,7 @@ import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.DatePattern
+import de.girocrab.wallet.platform.SystemBackHandler
 import de.girocrab.wallet.platform.format
 import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.TopAppBar
@@ -130,7 +136,7 @@ fun BudgetDetailScreen(
     onCategoryIconClick: (Booking) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    de.girocrab.wallet.platform.SystemBackHandler(onBack = onDismiss)
+    SystemBackHandler(onBack = onDismiss)
     BudgetDetailContent(
         budget = budget,
         state = state,
@@ -213,6 +219,7 @@ fun BudgetDetailContent(
                             },
                         )
                         TabRow(
+                            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                             selectedTabIndex = selectedTab,
                             containerColor = MaterialTheme.colorScheme.surface,
                             contentColor = WalletEmerald,
@@ -325,6 +332,7 @@ private fun BudgetPeriodPagerBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -485,6 +493,7 @@ private fun SpendBreakdownCard(
 ) {
     var byLabel by rememberSaveable(budget.id) { mutableStateOf(false) }
     var parentId by remember(budget.id, snapshot.periodStartIso) { mutableStateOf<Long?>(null) }
+    SystemBackHandler(enabled = parentId != null) { parentId = null }
     val parentName = parentId?.let { id -> categoriesById[id]?.editName ?: snapshot.categorySlices.firstOrNull { it.categoryId == id }?.name }
     val slices = when {
         byLabel -> snapshot.labelSlices

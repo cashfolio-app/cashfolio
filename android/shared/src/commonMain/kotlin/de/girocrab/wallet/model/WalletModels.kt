@@ -164,6 +164,120 @@ data class FilterTemplate(
     val checkedFilter: Boolean? = null,
 )
 
+/** A filter in use, named for the user, and how the state looks without it. */
+class ActiveFilter(val label: String, val remove: (WalletUiState) -> WalletUiState)
+
+/** The filters in use. Type and status only apply to the records list. */
+fun WalletUiState.activeFilters(forRecords: Boolean): List<ActiveFilter> {
+    fun named(ids: Set<Long>, many: String, name: (Long) -> String?, without: WalletUiState.(Set<Long>) -> WalletUiState) =
+        if (ids.size > 3) {
+            listOf(ActiveFilter("${ids.size} $many") { it.without(ids) })
+        } else {
+            ids.map { id -> ActiveFilter(name(id) ?: "Deleted entry") { it.without(setOf(id)) } }
+        }
+
+    val category = { id: Long -> categories.firstOrNull { it.id == id }?.let { it.editName.ifBlank { it.name } } }
+    val tag = { id: Long -> (tags + archivedTags).firstOrNull { it.id == id }?.name }
+    return buildList {
+        addAll(
+            named(selectedAccountIds, "accounts", { id -> (accounts + archivedAccounts).firstOrNull { it.id == id }?.name }) {
+                copy(selectedAccountIds = selectedAccountIds - it)
+            },
+        )
+        addAll(named(filterIncludeCategoryIds, "categories", category) { copy(filterIncludeCategoryIds = filterIncludeCategoryIds - it) })
+        addAll(
+            named(filterExcludeCategoryIds, "categories left out", { id -> category(id)?.let { "Not $it" } }) {
+                copy(filterExcludeCategoryIds = filterExcludeCategoryIds - it)
+            },
+        )
+        addAll(named(filterIncludeTagIds, "labels", tag) { copy(filterIncludeTagIds = filterIncludeTagIds - it) })
+        addAll(
+            named(filterExcludeTagIds, "labels left out", { id -> tag(id)?.let { "Not $it" } }) {
+                copy(filterExcludeTagIds = filterExcludeTagIds - it)
+            },
+        )
+        if (forRecords && recordDirection != RecordFilterDirection.ALL) {
+            add(ActiveFilter(recordDirection.label) { it.copy(recordDirection = RecordFilterDirection.ALL) })
+        }
+        if (forRecords && filterChecked != null) {
+            add(ActiveFilter(if (filterChecked) "Confirmed" else "New") { it.copy(filterChecked = null) })
+        }
+    }
+}
+
+/** A screen with its filters, to return to after following a link inside the app. */
+data class Place(
+    val tab: WalletTab,
+    val statsTab: StatsTab,
+    val statsCategoryId: Long?,
+    val range: TimeRange,
+    val periodOffset: Int,
+    val customDateFrom: String?,
+    val customDateTo: String?,
+    val accountIds: Set<Long>,
+    val includeCategoryIds: Set<Long>,
+    val excludeCategoryIds: Set<Long>,
+    val includeTagIds: Set<Long>,
+    val excludeTagIds: Set<Long>,
+    val direction: RecordFilterDirection,
+    val checked: Boolean?,
+    val templateId: String?,
+    val searchQuery: String,
+    val linkedCategoryId: Long?, // The category the link filtered by
+)
+
+fun WalletUiState.place(linkedCategoryId: Long? = null) = Place(
+    selectedTab, selectedStatsTab, statsCategoryId, selectedRange, periodOffset, customDateFrom, customDateTo,
+    selectedAccountIds, filterIncludeCategoryIds, filterExcludeCategoryIds, filterIncludeTagIds, filterExcludeTagIds,
+    recordDirection, filterChecked, activeFilterTemplateId, searchQuery, linkedCategoryId,
+)
+
+/** One step back inside the app, or null if back should leave it. */
+fun WalletUiState.previous(): WalletUiState? {
+    val place = returnPlaces.lastOrNull()
+    return when {
+        selectedTab == WalletTab.STATS && selectedStatsTab == StatsTab.SPENDING && statsCategoryId != null -> copy(statsCategoryId = null)
+        selectedTab == WalletTab.RECORDS && searchQuery.isNotEmpty() -> copy(searchQuery = "")
+        place != null -> copy(
+            returnPlaces = returnPlaces.dropLast(1),
+            selectedTab = place.tab,
+            selectedStatsTab = place.statsTab,
+            statsCategoryId = place.statsCategoryId,
+            selectedRange = place.range,
+            periodOffset = place.periodOffset,
+            customDateFrom = place.customDateFrom,
+            customDateTo = place.customDateTo,
+            selectedAccountIds = place.accountIds,
+            filterIncludeCategoryIds = place.includeCategoryIds,
+            filterExcludeCategoryIds = place.excludeCategoryIds,
+            filterIncludeTagIds = place.includeTagIds,
+            filterExcludeTagIds = place.excludeTagIds,
+            recordDirection = place.direction,
+            filterChecked = place.checked,
+            activeFilterTemplateId = place.templateId,
+            searchQuery = place.searchQuery,
+        )
+        selectedTab != WalletTab.HOME -> toTab(WalletTab.HOME)
+        selectedAccountIds.isNotEmpty() -> copy(selectedAccountIds = emptySet())
+        else -> null
+    }
+}
+
+/** Opens a tab from the tab bar. A category filter set by a link ends here, one the user chose stays. */
+fun WalletUiState.toTab(tab: WalletTab): WalletUiState {
+    val link = returnPlaces.firstOrNull { it.linkedCategoryId != null }
+    val linked = returnPlaces.lastOrNull { it.linkedCategoryId != null }?.linkedCategoryId
+    val next = copy(selectedTab = tab, returnPlaces = emptyList(), statsCategoryId = null)
+    if (link == null || filterIncludeCategoryIds != setOf(linked)) return next
+    return next.copy(
+        filterIncludeCategoryIds = link.includeCategoryIds,
+        filterExcludeCategoryIds = link.excludeCategoryIds,
+        activeFilterTemplateId = link.templateId,
+        recordDirection = link.direction,
+        searchQuery = link.searchQuery,
+    )
+}
+
 data class WalletUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
@@ -177,6 +291,8 @@ data class WalletUiState(
 
     val selectedTab: WalletTab = WalletTab.HOME,
     val selectedStatsTab: StatsTab = StatsTab.SPENDING,
+    val statsCategoryId: Long? = null, // Category opened inside Spending
+    val returnPlaces: List<Place> = emptyList(), // Where links inside the app were followed from
     val selectedRange: TimeRange = TimeRange.THIS_MONTH,
     val periodOffset: Int = 0, // 0 = current period, -1 = previous, -2 = two ago...
     val customDateFrom: String? = null,

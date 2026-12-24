@@ -1,10 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import de.girocrab.wallet.platform.rememberBankPageOpener
-import de.girocrab.wallet.platform.LocalWalletCore
-import de.girocrab.wallet.platform.localDateTime
-import de.girocrab.wallet.platform.decodeImage
-import de.girocrab.wallet.platform.rememberFilePicker
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -66,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +86,13 @@ import de.girocrab.wallet.core.FinTsPreset
 import de.girocrab.wallet.core.Psd2Bank
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.DatePattern
+import de.girocrab.wallet.platform.LocalWalletCore
+import de.girocrab.wallet.platform.SystemBackHandler
+import de.girocrab.wallet.platform.decodeImage
 import de.girocrab.wallet.platform.format
+import de.girocrab.wallet.platform.localDateTime
+import de.girocrab.wallet.platform.rememberBankPageOpener
+import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.sync.BankDiscoveryResolver
 import de.girocrab.wallet.sync.BankSyncState
 import de.girocrab.wallet.sync.PreferredSyncProtocol
@@ -127,6 +130,9 @@ fun BankSyncSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddForm by remember { mutableStateOf(state.bankConnections.isEmpty()) }
     var confirmDeleteId by remember { mutableStateOf<Long?>(null) }
+    var bankChosen by remember { mutableStateOf(false) }
+    // The form is a step of its own unless it is all there is to see
+    val canCloseForm = showAddForm && state.bankConnections.isNotEmpty()
 
     val syncActive = state.bankSyncState is BankSyncState.Running ||
         state.bankSyncState is BankSyncState.ChallengeRequired
@@ -141,7 +147,9 @@ fun BankSyncSheet(
             onDismiss()
         },
         sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !bankChosen && !canCloseForm),
     ) {
+        SystemBackHandler(enabled = canCloseForm) { showAddForm = false }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -326,6 +334,7 @@ fun BankSyncSheet(
             if (showAddForm) {
                 HorizontalDivider()
                 AddBankWizard(
+                    onBankChosen = { bankChosen = it },
                     builtinProductIdAvailable = state.fintsBuiltinProductIdAvailable,
                     hasOwnProductId = state.hasOwnFintsProductId,
                     psd2State = state.psd2State,
@@ -876,6 +885,7 @@ private fun ActiveSyncCard(
 
 @Composable
 private fun AddBankWizard(
+    onBankChosen: (Boolean) -> Unit,
     builtinProductIdAvailable: Boolean,
     hasOwnProductId: Boolean,
     psd2State: Psd2UiState,
@@ -899,6 +909,16 @@ private fun AddBankWizard(
     var selectedBank by remember { mutableStateOf<UnifiedBankOption?>(null) }
     var isCustomManual by remember { mutableStateOf(false) }
     var activeProtocol by remember { mutableStateOf(PreferredSyncProtocol.FINTS) }
+
+    val chosen = selectedBank != null || isCustomManual
+    DisposableEffect(chosen) {
+        onBankChosen(chosen)
+        onDispose { onBankChosen(false) }
+    }
+    SystemBackHandler(enabled = chosen) {
+        selectedBank = null
+        isCustomManual = false
+    }
 
     // Automatically open browser when a new OAuth URL arrives
     LaunchedEffect(psd2State.enrollmentAuthUrl) {

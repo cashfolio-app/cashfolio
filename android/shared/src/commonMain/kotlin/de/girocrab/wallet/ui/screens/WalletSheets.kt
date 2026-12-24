@@ -54,6 +54,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -106,6 +107,7 @@ import de.girocrab.wallet.platform.rememberFileSaver
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.utcMillisToDate
+import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.Switch
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindLabel
@@ -245,6 +247,7 @@ fun RecordDetailSheet(
     var splitParts by remember(booking.id) { mutableStateOf<List<EditableSplitPart>>(emptyList()) }
     var splitPickerIndex by remember { mutableStateOf<Int?>(null) }
     var splitTransferPickerIndex by remember { mutableStateOf<Int?>(null) }
+    var savedSplits by remember(booking.id) { mutableStateOf<List<EditableSplitPart>>(emptyList()) }
 
     LaunchedEffect(booking.id, splitTransferLinks) {
         if (booking.splitCount > 0u) {
@@ -267,6 +270,7 @@ fun RecordDetailSheet(
                     note = if (legacyMatchedAcc != null && s.note.startsWith("⇄ ")) "" else s.note,
                 )
             }
+            savedSplits = splitParts
         }
     }
 
@@ -387,17 +391,27 @@ fun RecordDetailSheet(
                             onDismiss()
     }
 
+    val input = listOf(
+        isTransfer, transferFromId, transferToId, isExpense, amountText, dateText, selectedCategoryId,
+        counterpartyText, purposeText, noteText, selectedTagIds, splitsExpanded,
+    )
+    val savedInput = remember(booking.id) { input }
+    val changed = input != savedInput || splitParts != savedSplits
+    var askDiscard by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !changed),
     ) {
+        DiscardChanges(changed, askDiscard, { askDiscard = it }, onDismiss)
         Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.IconButton(onClick = onDismiss) {
+                androidx.compose.material3.IconButton(onClick = { if (changed) askDiscard = true else onDismiss() }) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close")
                 }
                 Text(
@@ -1279,7 +1293,17 @@ fun BudgetEditorSheet(
 
     val amountCents = ((amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong()
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    val input = listOf(name, amountText, currency, period, selectedCategoryIds, selectedAccountIds, selectedTagIds, notifyTrendingOver, notifyOverBudget)
+    val savedInput = remember(editingBudget?.id) { input }
+    val changed = input != savedInput
+    var askDiscard by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !changed),
+    ) {
+        DiscardChanges(changed, askDiscard, { askDiscard = it }, onDismiss)
         Column(
             modifier = Modifier
                 .fillMaxWidth()

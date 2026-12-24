@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,10 +77,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.girocrab.wallet.model.ActiveFilter
 import de.girocrab.wallet.model.FilterTemplate
 import de.girocrab.wallet.model.RecordFilterDirection
 import de.girocrab.wallet.model.TimeRange
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.model.activeFilters
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.minusMonths
 import de.girocrab.wallet.platform.toUtcMillis
@@ -127,13 +134,7 @@ fun WalletBottomPeriodBar(
     var pickingStartDate by remember { mutableStateOf(false) }
     var pickingEndDate by remember { mutableStateOf(false) }
 
-    val activeFilterCount = buildList {
-        if (state.selectedAccountIds.isNotEmpty()) add("acc")
-        if (state.filterIncludeCategoryIds.isNotEmpty() || state.filterExcludeCategoryIds.isNotEmpty()) add("cat")
-        if (state.filterIncludeTagIds.isNotEmpty() || state.filterExcludeTagIds.isNotEmpty()) add("tags")
-        if (showDirectionAndCategory && state.recordDirection != RecordFilterDirection.ALL) add("dir")
-        if (showDirectionAndCategory && state.filterChecked != null) add("chk")
-    }.size
+    val activeFilterCount = state.activeFilters(showDirectionAndCategory).size
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -144,6 +145,7 @@ fun WalletBottomPeriodBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(top = 4.dp, bottom = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -297,73 +299,44 @@ fun WalletBottomPeriodBar(
     }
 }
 
-/**
- * Compact 1-tap Instant Filter Templates & active filter summary strip for Records / Statistics.
- */
+/** Saved filters and the filters in use; a tap switches a saved one on or off, or removes one in use. */
 @Composable
-fun InstantFilterTemplatesBar(
+fun FilterChipsBar(
     state: WalletUiState,
+    forRecords: Boolean,
     onApplyTemplate: (FilterTemplate?) -> Unit,
+    onRemoveFilter: (ActiveFilter) -> Unit,
     onClearAllFilters: () -> Unit,
-    onOpenFilterSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hasActiveFilters = state.selectedAccountIds.isNotEmpty() ||
-        state.filterIncludeCategoryIds.isNotEmpty() ||
-        state.filterExcludeCategoryIds.isNotEmpty() ||
-        state.filterIncludeTagIds.isNotEmpty() ||
-        state.filterExcludeTagIds.isNotEmpty() ||
-        state.recordDirection != RecordFilterDirection.ALL ||
-        state.filterChecked != null
-
-    if (state.filterTemplates.isEmpty() && !hasActiveFilters) return
+    // A saved filter in use is named by its own chip
+    val saved = state.filterTemplates.firstOrNull { it.id == state.activeFilterTemplateId }
+    val filters = if (saved != null) emptyList() else state.activeFilters(forRecords)
+    if (state.filterTemplates.isEmpty() && filters.isEmpty()) return
 
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (hasActiveFilters) {
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = onClearAllFilters,
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(15.dp))
-                    },
-                    label = { Text("Clear filters") },
-                )
-            }
+        items(filters) { filter ->
+            FilterChip(
+                selected = true,
+                onClick = { onRemoveFilter(filter) },
+                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove filter", modifier = Modifier.size(15.dp)) },
+                label = { Text(filter.label, maxLines = 1) },
+            )
+        }
+        if (filters.size > 1) {
+            item { TextButton(onClick = onClearAllFilters) { Text("Clear all") } }
         }
         items(state.filterTemplates, key = { it.id }) { tpl ->
-            val active = state.activeFilterTemplateId == tpl.id
+            val active = tpl == saved
             FilterChip(
                 selected = active,
                 onClick = { onApplyTemplate(if (active) null else tpl) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Bookmark,
-                        contentDescription = null,
-                        tint = if (active) WalletEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                },
-                label = {
-                    Text(
-                        text = tpl.name,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    )
-                },
-            )
-        }
-        item {
-            FilterChip(
-                selected = false,
-                onClick = onOpenFilterSheet,
-                leadingIcon = {
-                    Icon(Icons.Rounded.FilterList, contentDescription = null, modifier = Modifier.size(15.dp))
-                },
-                label = { Text("Filter") },
+                leadingIcon = { Icon(Icons.Rounded.Bookmark, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                label = { Text(tpl.name, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
             )
         }
     }

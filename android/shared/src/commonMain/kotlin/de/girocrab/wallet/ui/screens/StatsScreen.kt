@@ -51,6 +51,7 @@ import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
+import de.girocrab.wallet.model.ActiveFilter
 import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.FilterTemplate
 import de.girocrab.wallet.model.StatsTab
@@ -82,10 +83,11 @@ fun StatsScreen(
     state: WalletUiState,
     onSelectStatsTab: (StatsTab) -> Unit,
     onBookingClick: (Booking) -> Unit = {},
+    onOpenCategory: (Long?) -> Unit = {},
     onOpenCategoryRecords: (Long?) -> Unit = {},
     onApplyTemplate: (FilterTemplate?) -> Unit = {},
     onClearAllFilters: () -> Unit = {},
-    onOpenFilterSheet: () -> Unit = {},
+    onRemoveFilter: (ActiveFilter) -> Unit = {},
 ) {
     val tabs = StatsTab.entries
     val selectedIdx = tabs.indexOf(state.selectedStatsTab).coerceAtLeast(0)
@@ -116,11 +118,12 @@ fun StatsScreen(
                 )
             }
         }
-        InstantFilterTemplatesBar(
+        FilterChipsBar(
             state = state,
+            forRecords = false,
             onApplyTemplate = onApplyTemplate,
             onClearAllFilters = onClearAllFilters,
-            onOpenFilterSheet = onOpenFilterSheet,
+            onRemoveFilter = onRemoveFilter,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
         HorizontalPager(state = pagerState, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -130,7 +133,7 @@ fun StatsScreen(
             ) {
                 item {
                     when (tabs[page]) {
-                        StatsTab.SPENDING -> SpendingTab(state, onBookingClick, onOpenCategoryRecords)
+                        StatsTab.SPENDING -> SpendingTab(state, onBookingClick, onOpenCategory, onOpenCategoryRecords)
                         StatsTab.IN_AND_OUT -> InAndOutTab(state, onOpenCategoryRecords)
                         StatsTab.NET_WORTH -> NetWorthTab(state)
                     }
@@ -146,6 +149,7 @@ fun StatsScreen(
 private fun SpendingTab(
     state: WalletUiState,
     onBookingClick: (Booking) -> Unit,
+    onOpenCategory: (Long?) -> Unit,
     onOpenCategoryRecords: (Long?) -> Unit,
 ) {
     val catById = remember(state.categories) { state.categories.associateBy { it.id } }
@@ -153,7 +157,7 @@ private fun SpendingTab(
     val expenses = remember(state.bookings, state.categories) { withoutTransfers(state).filter { it.amountCents < 0L } }
 
     var byLabel by remember { mutableStateOf(false) }
-    var openCategoryId by remember { mutableStateOf<Long?>(null) }
+    val openCategoryId = state.statsCategoryId
     val openCategory = openCategoryId?.let { catById[it] }
 
     fun isIn(categoryId: Long?, ancestorId: Long): Boolean {
@@ -196,7 +200,7 @@ private fun SpendingTab(
         val id = item.categoryId
         return when {
             byLabel || id == null -> null
-            openCategoryId == null && state.categories.any { it.parentId == id } -> ({ openCategoryId = id })
+            openCategoryId == null && state.categories.any { it.parentId == id } -> ({ onOpenCategory(id) })
             else -> ({ onOpenCategoryRecords(id) })
         }
     }
@@ -207,7 +211,7 @@ private fun SpendingTab(
             subtitle = state.activePeriodLabel,
             trailing = if (openCategoryId == null) null else {
                 {
-                    TextButton(onClick = { openCategoryId = null }) {
+                    TextButton(onClick = { onOpenCategory(null) }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("All categories")
@@ -243,7 +247,7 @@ private fun SpendingTab(
                             strokeWidth = 28.dp,
                             centerLabel = openCategory?.editName ?: "Spent",
                             onSliceClick = { slice -> openItem(slice)?.invoke() },
-                            onCenterClick = { openCategoryId = null },
+                            onCenterClick = { onOpenCategory(null) },
                         )
                     }
                 }
@@ -264,7 +268,7 @@ private fun SpendingTab(
         }
 
         val months = remember(expenses, openCategoryId, catById) {
-            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId!!) }
+            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId) }
                 .groupBy { it.bookingDate.take(7) }.entries.sortedBy { it.key }
                 .map { (month, list) -> monthLabel(month) to list.sumOf { abs(it.amountCents) } }
         }
@@ -280,7 +284,7 @@ private fun SpendingTab(
         if (openCategoryId == null && state.spendingNature.totalCents > 0L) NeedsAndWantsCard(state)
 
         val biggest = remember(expenses, openCategoryId, catById) {
-            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId!!) }.sortedBy { it.amountCents }.take(5)
+            expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId) }.sortedBy { it.amountCents }.take(5)
         }
         if (biggest.isNotEmpty()) {
             WalletDashboardCard(title = "Biggest expenses") {

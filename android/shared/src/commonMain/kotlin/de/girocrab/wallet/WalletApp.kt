@@ -57,6 +57,7 @@ import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletTab
 import de.girocrab.wallet.model.WalletViewModel
+import de.girocrab.wallet.model.previous
 import de.girocrab.wallet.platform.AppPlatform
 import de.girocrab.wallet.platform.LocalWalletCore
 import de.girocrab.wallet.platform.SystemBackHandler
@@ -96,6 +97,9 @@ import kotlinx.coroutines.flow.asStateFlow
 interface AppHost {
     /** Asks for biometrics or the device code. Calls [onSuccess] only if the user may enter. */
     fun unlock(onSuccess: () -> Unit)
+
+    /** Back on the lock screen: leaves the app without touching what is open below. */
+    fun leave() {}
 
     /** Hides the content from screenshots and the app switcher, as far as the system allows. */
     fun setPrivacyScreen(enabled: Boolean)
@@ -146,7 +150,7 @@ fun WalletApp(platform: AppPlatform, host: AppHost, callbackUrls: CallbackUrls) 
             Box(modifier = Modifier.fillMaxSize()) {
                 WalletAppShell(vm = vm)
                 if (state.isLocked) {
-                    BiometricLockOverlay(onUnlockRequest = { host.unlock { vm.unlockApp() } })
+                    BiometricLockOverlay(onUnlockRequest = { host.unlock { vm.unlockApp() } }, onLeave = host::leave)
                 }
             }
         }
@@ -154,7 +158,8 @@ fun WalletApp(platform: AppPlatform, host: AppHost, callbackUrls: CallbackUrls) 
 }
 
 @Composable
-private fun BiometricLockOverlay(onUnlockRequest: () -> Unit) {
+private fun BiometricLockOverlay(onUnlockRequest: () -> Unit, onLeave: () -> Unit) {
+    SystemBackHandler(onBack = onLeave)
     LaunchedEffect(Unit) { onUnlockRequest() }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -237,9 +242,7 @@ private fun WalletAppShell(
         }
     }
 
-    SystemBackHandler(enabled = state.selectedTab != WalletTab.HOME) {
-        vm.selectTab(WalletTab.HOME)
-    }
+    SystemBackHandler(enabled = !state.isLocked && state.previous() != null) { vm.goBack() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -392,7 +395,7 @@ private fun WalletAppShell(
                             onOpenDuplicates = { showDuplicates = true },
                             onApplyTemplate = vm::applyFilterTemplate,
                             onClearAllFilters = vm::clearAllInstantFilters,
-                            onOpenFilterSheet = { showFilterSheet = true },
+                            onRemoveFilter = vm::removeFilter,
                         )
                         WalletTab.PLANNING -> PlanningScreen(
                             state = state,
@@ -408,10 +411,11 @@ private fun WalletAppShell(
                             state = state,
                             onSelectStatsTab = vm::selectStatsTab,
                             onBookingClick = { activeBooking = it },
+                            onOpenCategory = vm::openStatsCategory,
                             onOpenCategoryRecords = vm::openCategoryRecords,
                             onApplyTemplate = vm::applyFilterTemplate,
                             onClearAllFilters = vm::clearAllInstantFilters,
-                            onOpenFilterSheet = { showFilterSheet = true },
+                            onRemoveFilter = vm::removeFilter,
                         )
                     }
                 }
@@ -558,7 +562,6 @@ private fun WalletAppShell(
             onDismiss = { activeBooking = null },
             onOpenPortfolio = if (trade != null) {
                 {
-                    activeBooking = null
                     portfolioAccount = state.accounts.firstOrNull { it.id == fresh.accountId }
                 }
             } else {
@@ -628,7 +631,8 @@ private fun WalletAppShell(
         )
     }
 
-    if (showPrivacySettings) {
+    // Steps aside for the pages opened from it and is back when they close
+    if (showPrivacySettings && !showCategoryManager && !showTagManager) {
         PrivacySettingsSheet(
             state = state,
             onDismiss = { showPrivacySettings = false },
@@ -639,19 +643,15 @@ private fun WalletAppShell(
             onExportBackup = vm::exportEncryptedBackup,
             onRestoreBackup = vm::restoreEncryptedBackup,
             onOpenBankSync = {
-                showPrivacySettings = false
                 showBankSync = true
             },
             onOpenWalletMigration = {
-                showPrivacySettings = false
                 showWalletMigration = true
             },
             onOpenCategoryManager = {
-                showPrivacySettings = false
                 showCategoryManager = true
             },
             onOpenTagManager = {
-                showPrivacySettings = false
                 showTagManager = true
             },
         )
@@ -733,15 +733,12 @@ private fun WalletAppShell(
     ) {
         WelcomeOnboardingDialog(
             onConnectBank = {
-                vm.dismissOnboarding()
                 showBankSync = true
             },
             onMigrateFromWallet = {
-                vm.dismissOnboarding()
                 showWalletMigration = true
             },
             onStartManually = {
-                vm.dismissOnboarding()
                 showAddAccount = true
             },
             onRestoreBackup = vm::restoreEncryptedBackup,

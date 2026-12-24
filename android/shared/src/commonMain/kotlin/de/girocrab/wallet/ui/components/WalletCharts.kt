@@ -4,6 +4,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -177,44 +183,6 @@ fun BalanceTrendChart(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        selectedIdx?.let { idx ->
-            val pt = sorted[idx]
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 48.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(lineColor.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(lineColor),
-                    )
-                    Text(
-                        text = formatChartFullDate(pt.date),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = formatMoney(pt.balanceCents, currency, privacyMode),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -241,88 +209,95 @@ fun BalanceTrendChart(
             }
 
             // Plot Canvas (top/bottom inset matches half of 11.sp label height = 6.dp)
-            Canvas(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .pointerInput(sorted) {
-                        detectTapGestures { offset ->
-                            val idx = nearestIndexForX(offset.x, size.width.toFloat())
-                            selectedIdx = if (selectedIdx == idx) null else idx
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(sorted) {
+                            detectTapGestures { offset ->
+                                val idx = nearestIndexForX(offset.x, size.width.toFloat())
+                                selectedIdx = if (selectedIdx == idx) null else idx
+                            }
                         }
-                    }
-                    .pointerInput(sorted) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                selectedIdx = nearestIndexForX(offset.x, size.width.toFloat())
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                selectedIdx = nearestIndexForX(change.position.x, size.width.toFloat())
-                            },
-                            onDragEnd = { selectedIdx = null },
-                            onDragCancel = { selectedIdx = null },
+                        .pointerInput(sorted) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    selectedIdx = nearestIndexForX(offset.x, size.width.toFloat())
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    selectedIdx = nearestIndexForX(change.position.x, size.width.toFloat())
+                                },
+                                onDragEnd = { selectedIdx = null },
+                                onDragCancel = { selectedIdx = null },
+                            )
+                        },
+                ) {
+                    val padTop = 6.dp.toPx()
+                    val padBottom = 6.dp.toPx()
+                    val plotH = size.height - padTop - padBottom
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+
+                    for (i in 0..3) {
+                        val y = padTop + plotH * (i / 3f)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = if (i < 3) dash else null,
                         )
-                    },
-            ) {
-                val padTop = 6.dp.toPx()
-                val padBottom = 6.dp.toPx()
-                val plotH = size.height - padTop - padBottom
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    }
 
-                for (i in 0..3) {
-                    val y = padTop + plotH * (i / 3f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = if (i < 3) dash else null,
+                    val pts = values.mapIndexed { idx, v ->
+                        val x = xFractions[idx] * size.width
+                        val normalized = ((v - minVal) / span).coerceIn(0f, 1f)
+                        val y = padTop + plotH * (1f - normalized)
+                        Offset(x, y)
+                    }
+                    val linePath = buildSmoothLinePath(pts)
+                    val fillPath = buildSmoothLinePath(pts).apply {
+                        lineTo(pts.last().x, size.height - padBottom)
+                        lineTo(pts.first().x, size.height - padBottom)
+                        close()
+                    }
+                    val lastPt = pts.last()
+
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.0f)),
+                        ),
                     )
-                }
+                    drawPath(
+                        path = linePath,
+                        color = lineColor,
+                        style = Stroke(
+                            width = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
 
-                val pts = values.mapIndexed { idx, v ->
-                    val x = xFractions[idx] * size.width
-                    val normalized = ((v - minVal) / span).coerceIn(0f, 1f)
-                    val y = padTop + plotH * (1f - normalized)
-                    Offset(x, y)
+                    selectedIdx?.let { idx ->
+                        val pt = pts[idx]
+                        drawLine(
+                            color = lineColor.copy(alpha = 0.55f),
+                            start = Offset(pt.x, padTop),
+                            end = Offset(pt.x, size.height - padBottom),
+                            strokeWidth = 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
+                        )
+                        drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = pt)
+                        drawCircle(color = surfaceColor, radius = 4.8.dp.toPx(), center = pt)
+                        drawCircle(color = lineColor, radius = 3.4.dp.toPx(), center = pt)
+                    }
                 }
-                val linePath = buildSmoothLinePath(pts)
-                val fillPath = buildSmoothLinePath(pts).apply {
-                    lineTo(pts.last().x, size.height - padBottom)
-                    lineTo(pts.first().x, size.height - padBottom)
-                    close()
-                }
-                val lastPt = pts.last()
-
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(lineColor.copy(alpha = 0.24f), lineColor.copy(alpha = 0.0f)),
-                    ),
-                )
-                drawPath(
-                    path = linePath,
-                    color = lineColor,
-                    style = Stroke(
-                        width = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
-
                 selectedIdx?.let { idx ->
-                    val pt = pts[idx]
-                    drawLine(
-                        color = lineColor.copy(alpha = 0.55f),
-                        start = Offset(pt.x, padTop),
-                        end = Offset(pt.x, size.height - padBottom),
-                        strokeWidth = 1.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
-                    )
-                    drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = pt)
-                    drawCircle(color = surfaceColor, radius = 4.8.dp.toPx(), center = pt)
-                    drawCircle(color = lineColor, radius = 3.4.dp.toPx(), center = pt)
+                    ChartBubble(anchor = xFractions[idx]) {
+                        BubbleTitle(formatChartFullDate(sorted[idx].date))
+                        BubbleValue(formatMoney(sorted[idx].balanceCents, currency, privacyMode))
+                    }
                 }
             }
         }
@@ -413,47 +388,6 @@ fun PeriodComparisonChart(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        selectedFrac?.let { frac ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 48.dp, bottom = 6.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = interpolatedDateLabel(frac),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (cur.isNotEmpty()) {
-                    val v = cur[indexForFrac(cur, frac)]
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(ComparisonNow))
-                        Text(formatMoney(v, currency, privacyMode), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-                if (prev.isNotEmpty() && prev.any { it != 0L }) {
-                    val v = prev[indexForFrac(prev, frac)]
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(ComparisonBefore))
-                        Text(formatMoney(v, currency, privacyMode), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-                    }
-                }
-                if (ly.isNotEmpty() && ly.any { it != 0L }) {
-                    val v = ly[indexForFrac(ly, frac)]
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(ComparisonYearAgo))
-                        Text(formatMoney(v, currency, privacyMode), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -478,126 +412,137 @@ fun PeriodComparisonChart(
                 }
             }
 
-            Canvas(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .pointerInput(series) {
-                        detectTapGestures { offset ->
-                            val f = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            selectedFrac = if (selectedFrac != null && kotlin.math.abs(selectedFrac!! - f) < 0.05f) null else f
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(series) {
+                            detectTapGestures { offset ->
+                                val f = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                selectedFrac = if (selectedFrac != null && kotlin.math.abs(selectedFrac!! - f) < 0.05f) null else f
+                            }
+                        }
+                        .pointerInput(series) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    selectedFrac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    selectedFrac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                },
+                                onDragEnd = { selectedFrac = null },
+                                onDragCancel = { selectedFrac = null },
+                            )
+                        },
+                ) {
+                    val padTop = 6.dp.toPx()
+                    val padBottom = 6.dp.toPx()
+                    val plotH = size.height - padTop - padBottom
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+
+                    for (i in 0..3) {
+                        val y = padTop + plotH * (i / 3f)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = if (i < 3) dash else null,
+                        )
+                    }
+
+                    // Draw crisp zero baseline when negative values exist
+                    if (minVal < 0f && maxVal > 0f) {
+                        val zeroY = padTop + plotH * (1f - ((0f - minVal) / span))
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.9f),
+                            start = Offset(0f, zeroY),
+                            end = Offset(size.width, zeroY),
+                            strokeWidth = 1.2.dp.toPx(),
+                        )
+                    }
+
+                    fun toOffsets(points: List<Long>): List<Offset> {
+                        val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+                        return points.mapIndexed { idx, v ->
+                            val x = idx * stepX
+                            val y = padTop + plotH * (1f - ((v.toFloat() - minVal) / span).coerceIn(0f, 1f))
+                            Offset(x, y)
                         }
                     }
-                    .pointerInput(series) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                selectedFrac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                selectedFrac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            },
-                            onDragEnd = { selectedFrac = null },
-                            onDragCancel = { selectedFrac = null },
+
+                    val lyPts = if (ly.size >= 2 && ly.any { it != 0L }) toOffsets(ly) else emptyList()
+                    val prevPts = if (prev.size >= 2 && prev.any { it != 0L }) toOffsets(prev) else emptyList()
+                    val curPts = if (cur.size >= 2) toOffsets(cur) else emptyList()
+
+                    // Yellow: same period last year
+                    if (lyPts.isNotEmpty()) {
+                        drawPath(
+                            path = buildSmoothLinePath(lyPts),
+                            color = ComparisonYearAgo,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                         )
-                    },
-            ) {
-                val padTop = 6.dp.toPx()
-                val padBottom = 6.dp.toPx()
-                val plotH = size.height - padTop - padBottom
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    }
+                    // Rose: previous period
+                    if (prevPts.isNotEmpty()) {
+                        drawPath(
+                            path = buildSmoothLinePath(prevPts),
+                            color = ComparisonBefore,
+                            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    }
+                    // Blue: current period (on top, with a light area fill)
+                    if (curPts.isNotEmpty()) {
+                        val curPath = buildSmoothLinePath(curPts)
+                        val curFill = buildSmoothLinePath(curPts).apply {
+                            lineTo(curPts.last().x, size.height - padBottom)
+                            lineTo(curPts.first().x, size.height - padBottom)
+                            close()
+                        }
+                        drawPath(
+                            path = curFill,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(ComparisonNow.copy(alpha = 0.22f), ComparisonNow.copy(alpha = 0.0f)),
+                            ),
+                        )
+                        drawPath(
+                            path = curPath,
+                            color = ComparisonNow,
+                            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    }
 
-                for (i in 0..3) {
-                    val y = padTop + plotH * (i / 3f)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = if (i < 3) dash else null,
-                    )
-                }
-
-                // Draw crisp zero baseline when negative values exist
-                if (minVal < 0f && maxVal > 0f) {
-                    val zeroY = padTop + plotH * (1f - ((0f - minVal) / span))
-                    drawLine(
-                        color = gridColor.copy(alpha = 0.9f),
-                        start = Offset(0f, zeroY),
-                        end = Offset(size.width, zeroY),
-                        strokeWidth = 1.2.dp.toPx(),
-                    )
-                }
-
-                fun toOffsets(points: List<Long>): List<Offset> {
-                    val stepX = size.width / (points.size - 1).coerceAtLeast(1)
-                    return points.mapIndexed { idx, v ->
-                        val x = idx * stepX
-                        val y = padTop + plotH * (1f - ((v.toFloat() - minVal) / span).coerceIn(0f, 1f))
-                        Offset(x, y)
+                    selectedFrac?.let { frac ->
+                        val crossX = frac * size.width
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.9f),
+                            start = Offset(crossX, padTop),
+                            end = Offset(crossX, size.height - padBottom),
+                            strokeWidth = 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
+                        )
+                        listOf(
+                            lyPts to ComparisonYearAgo,
+                            prevPts to ComparisonBefore,
+                            curPts to ComparisonNow,
+                        ).forEach { (pts, color) ->
+                            if (pts.isNotEmpty()) {
+                                val idx = ((pts.size - 1) * frac).let { kotlin.math.round(it).toInt() }.coerceIn(0, pts.lastIndex)
+                                val pt = pts[idx]
+                                drawCircle(color = surfaceColor, radius = 4.5.dp.toPx(), center = pt)
+                                drawCircle(color = color, radius = 3.2.dp.toPx(), center = pt)
+                            }
+                        }
                     }
                 }
-
-                val lyPts = if (ly.size >= 2 && ly.any { it != 0L }) toOffsets(ly) else emptyList()
-                val prevPts = if (prev.size >= 2 && prev.any { it != 0L }) toOffsets(prev) else emptyList()
-                val curPts = if (cur.size >= 2) toOffsets(cur) else emptyList()
-
-                // Yellow: same period last year
-                if (lyPts.isNotEmpty()) {
-                    drawPath(
-                        path = buildSmoothLinePath(lyPts),
-                        color = ComparisonYearAgo,
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-                // Rose: previous period
-                if (prevPts.isNotEmpty()) {
-                    drawPath(
-                        path = buildSmoothLinePath(prevPts),
-                        color = ComparisonBefore,
-                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-                // Blue: current period (on top, with a light area fill)
-                if (curPts.isNotEmpty()) {
-                    val curPath = buildSmoothLinePath(curPts)
-                    val curFill = buildSmoothLinePath(curPts).apply {
-                        lineTo(curPts.last().x, size.height - padBottom)
-                        lineTo(curPts.first().x, size.height - padBottom)
-                        close()
-                    }
-                    drawPath(
-                        path = curFill,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(ComparisonNow.copy(alpha = 0.22f), ComparisonNow.copy(alpha = 0.0f)),
-                        ),
-                    )
-                    drawPath(
-                        path = curPath,
-                        color = ComparisonNow,
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                    )
-                }
-
                 selectedFrac?.let { frac ->
-                    val crossX = frac * size.width
-                    drawLine(
-                        color = gridColor.copy(alpha = 0.9f),
-                        start = Offset(crossX, padTop),
-                        end = Offset(crossX, size.height - padBottom),
-                        strokeWidth = 1.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
-                    )
-                    listOf(
-                        lyPts to ComparisonYearAgo,
-                        prevPts to ComparisonBefore,
-                        curPts to ComparisonNow,
-                    ).forEach { (pts, color) ->
-                        if (pts.isNotEmpty()) {
-                            val idx = ((pts.size - 1) * frac).let { kotlin.math.round(it).toInt() }.coerceIn(0, pts.lastIndex)
-                            val pt = pts[idx]
-                            drawCircle(color = surfaceColor, radius = 4.5.dp.toPx(), center = pt)
-                            drawCircle(color = color, radius = 3.2.dp.toPx(), center = pt)
+                    ChartBubble(anchor = frac) {
+                        BubbleTitle(interpolatedDateLabel(frac))
+                        listOf(cur to ComparisonNow, prev to ComparisonBefore, ly to ComparisonYearAgo).forEach { (points, color) ->
+                            if (points.isNotEmpty() && (points === cur || points.any { it != 0L })) {
+                                BubbleValue(formatMoney(points[indexForFrac(points, frac)], currency, privacyMode), dot = color)
+                            }
                         }
                     }
                 }
@@ -846,122 +791,108 @@ fun CashFlowTrendChart(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        selectedIdx?.let { idx ->
-            val p = periods[idx]
-            val net = if (cumulative) cumulativeNet[idx] else (p.incomeCents - p.expenseCents)
-            Row(
+        Box(Modifier.fillMaxWidth().height(chartHeight)) {
+            Canvas(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxSize()
+                    .pointerInput(periods, cumulative) {
+                        detectTapGestures { offset ->
+                            val colW = size.width.toFloat() / periods.size.coerceAtLeast(1)
+                            val idx = (offset.x / colW).toInt().coerceIn(0, periods.lastIndex)
+                            selectedIdx = if (selectedIdx == idx) null else idx
+                        }
+                    },
             ) {
-                Text(formatMonthKey(p.key, includeYear = true), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                val padTop = 8.dp.toPx()
+                val padBottom = 8.dp.toPx()
+                val plotH = size.height - padTop - padBottom
+                val colW = size.width / periods.size.coerceAtLeast(1)
+                val gap = 4.dp.toPx()
+                val barW = (colW - gap).coerceAtLeast(4.dp.toPx())
+
                 if (!cumulative) {
-                    Text("+${formatMoney(p.incomeCents, currency, privacyMode)}", style = MaterialTheme.typography.labelSmall, color = WalletIncomeGreen, fontWeight = FontWeight.SemiBold)
-                    Text(formatMoney(-p.expenseCents, currency, privacyMode), style = MaterialTheme.typography.labelSmall, color = WalletExpenseRed, fontWeight = FontWeight.SemiBold)
-                }
-                Text(
-                    text = "${if (cumulative) "Cum." else "Net"} ${formatMoney(net, currency, privacyMode, showPlus = true)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (net >= 0) WalletIncomeGreen else WalletExpenseRed,
-                )
-            }
-        }
+                    val maxAbs = periods.maxOf { maxOf(it.incomeCents, it.expenseCents, kotlin.math.abs(it.incomeCents - it.expenseCents)) }
+                        .coerceAtLeast(100L)
+                        .toFloat()
+                    val zeroY = padTop + plotH / 2f
+                    val halfH = plotH / 2f
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(chartHeight)
-                .pointerInput(periods, cumulative) {
-                    detectTapGestures { offset ->
-                        val colW = size.width.toFloat() / periods.size.coerceAtLeast(1)
-                        val idx = (offset.x / colW).toInt().coerceIn(0, periods.lastIndex)
-                        selectedIdx = if (selectedIdx == idx) null else idx
+                    val netPts = mutableListOf<Offset>()
+                    periods.forEachIndexed { idx, p ->
+                        val left = idx * colW + gap / 2f
+                        val cx = left + barW / 2f
+                        val alpha = if (selectedIdx != null && selectedIdx != idx) 0.38f else 1f
+                        // Subtle full-height column track
+                        drawRect(color = trackColor, topLeft = Offset(left, padTop), size = Size(barW, plotH))
+                        // Green Income bar UP from zero
+                        val incH = (p.incomeCents / maxAbs) * halfH
+                        if (incH > 0f) {
+                            drawRect(color = WalletIncomeGreen.copy(alpha = alpha), topLeft = Offset(left, zeroY - incH), size = Size(barW, incH))
+                        }
+                        // Red Expense bar DOWN from zero
+                        val expH = (p.expenseCents / maxAbs) * halfH
+                        if (expH > 0f) {
+                            drawRect(color = WalletExpenseRed.copy(alpha = alpha), topLeft = Offset(left, zeroY), size = Size(barW, expH))
+                        }
+                        val net = (p.incomeCents - p.expenseCents).toFloat()
+                        val netY = zeroY - (net / maxAbs) * halfH
+                        netPts.add(Offset(cx, netY.coerceIn(padTop, size.height - padBottom)))
                     }
-                },
-        ) {
-            val padTop = 8.dp.toPx()
-            val padBottom = 8.dp.toPx()
-            val plotH = size.height - padTop - padBottom
-            val colW = size.width / periods.size.coerceAtLeast(1)
-            val gap = 4.dp.toPx()
-            val barW = (colW - gap).coerceAtLeast(4.dp.toPx())
 
-            if (!cumulative) {
-                val maxAbs = periods.maxOf { maxOf(it.incomeCents, it.expenseCents, kotlin.math.abs(it.incomeCents - it.expenseCents)) }
-                    .coerceAtLeast(100L)
-                    .toFloat()
-                val zeroY = padTop + plotH / 2f
-                val halfH = plotH / 2f
-
-                val netPts = mutableListOf<Offset>()
-                periods.forEachIndexed { idx, p ->
-                    val left = idx * colW + gap / 2f
-                    val cx = left + barW / 2f
-                    val alpha = if (selectedIdx != null && selectedIdx != idx) 0.38f else 1f
-                    // Subtle full-height column track
-                    drawRect(color = trackColor, topLeft = Offset(left, padTop), size = Size(barW, plotH))
-                    // Green Income bar UP from zero
-                    val incH = (p.incomeCents / maxAbs) * halfH
-                    if (incH > 0f) {
-                        drawRect(color = WalletIncomeGreen.copy(alpha = alpha), topLeft = Offset(left, zeroY - incH), size = Size(barW, incH))
+                    if (netPts.size >= 2) {
+                        drawPath(
+                            path = buildSmoothLinePath(netPts),
+                            color = lineColor,
+                            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
                     }
-                    // Red Expense bar DOWN from zero
-                    val expH = (p.expenseCents / maxAbs) * halfH
-                    if (expH > 0f) {
-                        drawRect(color = WalletExpenseRed.copy(alpha = alpha), topLeft = Offset(left, zeroY), size = Size(barW, expH))
+                    selectedIdx?.let { idx ->
+                        val pt = netPts[idx]
+                        drawCircle(color = surfaceColor, radius = 5.dp.toPx(), center = pt)
+                        drawCircle(color = lineColor, radius = 3.2.dp.toPx(), center = pt)
                     }
-                    val net = (p.incomeCents - p.expenseCents).toFloat()
-                    val netY = zeroY - (net / maxAbs) * halfH
-                    netPts.add(Offset(cx, netY.coerceIn(padTop, size.height - padBottom)))
-                }
-
-                if (netPts.size >= 2) {
+                } else {
+                    val rawMin = minOf(cumulativeNet.minOrNull() ?: 0L, 0L).toFloat()
+                    val rawMax = maxOf(cumulativeNet.maxOrNull() ?: 0L, 100L).toFloat()
+                    val (minVal, maxVal) = niceAxisBounds(rawMin, rawMax, ticks = 4)
+                    val span = (maxVal - minVal).coerceAtLeast(100f)
+                    val pts = cumulativeNet.mapIndexed { idx, v ->
+                        val x = idx * colW + colW / 2f
+                        val y = padTop + plotH * (1f - ((v.toFloat() - minVal) / span).coerceIn(0f, 1f))
+                        Offset(x, y)
+                    }
+                    val path = buildSmoothLinePath(pts)
+                    val fill = buildSmoothLinePath(pts).apply {
+                        lineTo(pts.last().x, size.height - padBottom)
+                        lineTo(pts.first().x, size.height - padBottom)
+                        close()
+                    }
                     drawPath(
-                        path = buildSmoothLinePath(netPts),
-                        color = lineColor,
-                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        path = fill,
+                        brush = Brush.verticalGradient(listOf(ComparisonNow.copy(alpha = 0.25f), ComparisonNow.copy(alpha = 0f))),
                     )
+                    drawPath(
+                        path = path,
+                        color = ComparisonNow,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                    selectedIdx?.let { idx ->
+                        val pt = pts[idx]
+                        drawCircle(color = surfaceColor, radius = 5.dp.toPx(), center = pt)
+                        drawCircle(color = ComparisonNow, radius = 3.5.dp.toPx(), center = pt)
+                    }
                 }
-                selectedIdx?.let { idx ->
-                    val pt = netPts[idx]
-                    drawCircle(color = surfaceColor, radius = 5.dp.toPx(), center = pt)
-                    drawCircle(color = lineColor, radius = 3.2.dp.toPx(), center = pt)
-                }
-            } else {
-                val rawMin = minOf(cumulativeNet.minOrNull() ?: 0L, 0L).toFloat()
-                val rawMax = maxOf(cumulativeNet.maxOrNull() ?: 0L, 100L).toFloat()
-                val (minVal, maxVal) = niceAxisBounds(rawMin, rawMax, ticks = 4)
-                val span = (maxVal - minVal).coerceAtLeast(100f)
-                val pts = cumulativeNet.mapIndexed { idx, v ->
-                    val x = idx * colW + colW / 2f
-                    val y = padTop + plotH * (1f - ((v.toFloat() - minVal) / span).coerceIn(0f, 1f))
-                    Offset(x, y)
-                }
-                val path = buildSmoothLinePath(pts)
-                val fill = buildSmoothLinePath(pts).apply {
-                    lineTo(pts.last().x, size.height - padBottom)
-                    lineTo(pts.first().x, size.height - padBottom)
-                    close()
-                }
-                drawPath(
-                    path = fill,
-                    brush = Brush.verticalGradient(listOf(ComparisonNow.copy(alpha = 0.25f), ComparisonNow.copy(alpha = 0f))),
-                )
-                drawPath(
-                    path = path,
-                    color = ComparisonNow,
-                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-                selectedIdx?.let { idx ->
-                    val pt = pts[idx]
-                    drawCircle(color = surfaceColor, radius = 5.dp.toPx(), center = pt)
-                    drawCircle(color = ComparisonNow, radius = 3.5.dp.toPx(), center = pt)
+            }
+            selectedIdx?.let { idx ->
+                val p = periods[idx]
+                val net = if (cumulative) cumulativeNet[idx] else (p.incomeCents - p.expenseCents)
+                ChartBubble(anchor = (idx + 0.5f) / periods.size, columnShare = 1f / periods.size) {
+                    BubbleTitle(formatMonthKey(p.key, includeYear = true))
+                    if (!cumulative) {
+                        BubbleValue("+${formatMoney(p.incomeCents, currency, privacyMode)}", color = WalletIncomeGreen)
+                        BubbleValue(formatMoney(-p.expenseCents, currency, privacyMode), color = WalletExpenseRed)
+                    }
+                    BubbleValue("${if (cumulative) "Total" else "Net"} ${formatMoney(net, currency, privacyMode, showPlus = true)}")
                 }
             }
         }
@@ -998,38 +929,36 @@ fun ColumnTrackBarChart(
     var selectedIdx by remember(bars) { mutableStateOf<Int?>(null) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        selectedIdx?.let { idx ->
-            val (lbl, cents) = bars[idx]
-            Text(
-                text = "$lbl: ${formatMoney(cents, currency, privacyMode)}",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = barColor,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
-        }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(chartHeight)
-                .pointerInput(bars) {
-                    detectTapGestures { offset ->
-                        val colW = size.width.toFloat() / bars.size.coerceAtLeast(1)
-                        val idx = (offset.x / colW).toInt().coerceIn(0, bars.lastIndex)
-                        selectedIdx = if (selectedIdx == idx) null else idx
+        Box(Modifier.fillMaxWidth().height(chartHeight)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(bars) {
+                        detectTapGestures { offset ->
+                            val colW = size.width.toFloat() / bars.size.coerceAtLeast(1)
+                            val idx = (offset.x / colW).toInt().coerceIn(0, bars.lastIndex)
+                            selectedIdx = if (selectedIdx == idx) null else idx
+                        }
+                    },
+            ) {
+                val colW = size.width / bars.size.coerceAtLeast(1)
+                val gap = 4.dp.toPx()
+                val barW = (colW - gap).coerceAtLeast(3.dp.toPx())
+                bars.forEachIndexed { idx, (_, cents) ->
+                    val left = idx * colW + gap / 2f
+                    val alpha = if (selectedIdx != null && selectedIdx != idx) 0.35f else 1f
+                    drawRect(color = trackColor, topLeft = Offset(left, 0f), size = Size(barW, size.height))
+                    val h = (cents.toFloat() / maxVal) * size.height
+                    if (h > 0f) {
+                        drawRect(color = barColor.copy(alpha = alpha), topLeft = Offset(left, size.height - h), size = Size(barW, h))
                     }
-                },
-        ) {
-            val colW = size.width / bars.size.coerceAtLeast(1)
-            val gap = 4.dp.toPx()
-            val barW = (colW - gap).coerceAtLeast(3.dp.toPx())
-            bars.forEachIndexed { idx, (_, cents) ->
-                val left = idx * colW + gap / 2f
-                val alpha = if (selectedIdx != null && selectedIdx != idx) 0.35f else 1f
-                drawRect(color = trackColor, topLeft = Offset(left, 0f), size = Size(barW, size.height))
-                val h = (cents.toFloat() / maxVal) * size.height
-                if (h > 0f) {
-                    drawRect(color = barColor.copy(alpha = alpha), topLeft = Offset(left, size.height - h), size = Size(barW, h))
+                }
+            }
+            selectedIdx?.let { idx ->
+                val (label, cents) = bars[idx]
+                ChartBubble(anchor = (idx + 0.5f) / bars.size, columnShare = 1f / bars.size) {
+                    BubbleTitle(label)
+                    BubbleValue(formatMoney(cents, currency, privacyMode))
                 }
             }
         }
@@ -1054,5 +983,51 @@ fun List<CategorySpending>.withDistinctColors(): List<CategorySpending> {
         if (repeat == 0) return@map item
         val shade = lerp(parseHexColor(item.colorHex), Color.White, (repeat * 0.18f).coerceAtMost(0.72f))
         item.copy(colorHex = "#" + (shade.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0'))
+    }
+}
+
+/**
+ * The value at the touched place, floating over the chart so that nothing below moves. It sits beside [anchor]
+ * (0 = left edge, 1 = right edge) on the side with more room, so the touched point or column stays visible.
+ */
+@Composable
+private fun ChartBubble(anchor: Float, columnShare: Float = 0f, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            // Not a Surface, which would keep touches from the chart
+            Column(
+                modifier = Modifier
+                    .testTag("chart-bubble")
+                    .shadow(4.dp, shape)
+                    .background(MaterialTheme.colorScheme.surface, shape)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                content = content,
+            )
+        },
+    ) { measurables, constraints ->
+        val bubble = measurables.single().measure(Constraints(maxWidth = constraints.maxWidth))
+        val x = anchor * constraints.maxWidth
+        val gap = columnShare / 2f * constraints.maxWidth + 10.dp.toPx()
+        val left = if (anchor <= 0.5f) x + gap else x - gap - bubble.width
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            bubble.place(left.toInt().coerceIn(0, (constraints.maxWidth - bubble.width).coerceAtLeast(0)), 0)
+        }
+    }
+}
+
+@Composable
+private fun BubbleTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+}
+
+@Composable
+private fun BubbleValue(text: String, color: Color = MaterialTheme.colorScheme.onSurface, dot: Color? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (dot != null) Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+        Text(text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
     }
 }

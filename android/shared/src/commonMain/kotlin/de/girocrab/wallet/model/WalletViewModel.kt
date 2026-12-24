@@ -170,13 +170,17 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         }
     }
 
-    fun selectTab(tab: WalletTab) {
-        val wasHome = _uiState.value.selectedTab == WalletTab.HOME
-        val isHome = tab == WalletTab.HOME
-        _uiState.update { it.copy(selectedTab = tab) }
-        if (wasHome != isHome) {
-            viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
-        }
+    fun selectTab(tab: WalletTab) = moveTo { it.toTab(tab) }
+
+    /** One step back inside the app, see [previous]. */
+    fun goBack() {
+        if (_uiState.value.selectedTab == WalletTab.HOME) accountMultiSelectMode = false
+        moveTo { it.previous() ?: it }
+    }
+
+    private fun moveTo(next: (WalletUiState) -> WalletUiState) {
+        _uiState.update(next)
+        viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
     }
 
     fun setMonthStartDay(day: Int) {
@@ -186,21 +190,29 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
     }
 
-    fun openStatsTab(statsTab: StatsTab) {
-        _uiState.update { it.copy(selectedTab = WalletTab.STATS, selectedStatsTab = statsTab) }
+    fun openStatsTab(statsTab: StatsTab) = moveTo {
+        it.copy(
+            returnPlaces = it.returnPlaces + it.place(),
+            selectedTab = WalletTab.STATS,
+            selectedStatsTab = statsTab,
+            statsCategoryId = null,
+        )
     }
 
-    fun openCategoryRecords(categoryId: Long?) {
-        _uiState.update {
-            it.copy(
-                selectedTab = WalletTab.RECORDS,
-                filterIncludeCategoryIds = if (categoryId != null) setOf(categoryId) else emptySet(),
-                filterExcludeCategoryIds = emptySet(),
-                activeFilterTemplateId = null,
-                recordDirection = RecordFilterDirection.EXPENSE,
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
+    fun openStatsCategory(categoryId: Long?) {
+        _uiState.update { it.copy(statsCategoryId = categoryId) }
+    }
+
+    fun openCategoryRecords(categoryId: Long?) = moveTo {
+        it.copy(
+            returnPlaces = it.returnPlaces + it.place(linkedCategoryId = categoryId),
+            selectedTab = WalletTab.RECORDS,
+            filterIncludeCategoryIds = setOfNotNull(categoryId),
+            filterExcludeCategoryIds = emptySet(),
+            activeFilterTemplateId = null,
+            recordDirection = RecordFilterDirection.ALL,
+            searchQuery = "",
+        )
     }
 
     fun selectStatsTab(statsTab: StatsTab) {
@@ -301,6 +313,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         }
         viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
     }
+
+    fun removeFilter(filter: ActiveFilter) = moveTo { filter.remove(it).copy(activeFilterTemplateId = null) }
 
     fun clearAllInstantFilters() {
         _uiState.update {
@@ -1385,6 +1399,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.createOfflineAccount(name.trim(), kind, currency.uppercase(), openingCents)
                 }
+                dismissOnboarding()
                 _uiState.update { it.copy(snackbarMessage = "Account \"$name\" created") }
                 refreshLocked()
             } catch (e: Exception) {

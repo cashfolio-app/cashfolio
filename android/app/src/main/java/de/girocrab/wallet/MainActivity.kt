@@ -36,6 +36,10 @@ class MainActivity : FragmentActivity(), AppHost {
         intent?.dataString?.let(callbackUrls::offer)
     }
 
+    override fun leave() {
+        moveTaskToBack(true)
+    }
+
     override fun setPrivacyScreen(enabled: Boolean) {
         if (enabled) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
