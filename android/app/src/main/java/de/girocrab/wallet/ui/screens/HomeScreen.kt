@@ -1096,29 +1096,51 @@ fun RecordRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(if (isSelected) WalletEmerald else catColor.copy(alpha = 0.16f))
-                    .then(
-                        if (onCategoryIconClick != null && !isSelected) {
-                            Modifier.clickable(onClick = onCategoryIconClick)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                modifier = Modifier.size(44.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = when {
-                        isSelected -> Icons.Rounded.CheckCircle
-                        isSplit -> Icons.AutoMirrored.Rounded.CallSplit
-                        else -> categoryIcon(booking.categorySymbol, booking.categoryName)
-                    },
-                    contentDescription = if (isSelected) "Selected" else if (isSplit) "Split transaction" else "Change category",
-                    tint = if (isSelected) Color.White else catColor,
-                    modifier = Modifier.size(22.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) WalletEmerald else catColor.copy(alpha = 0.16f))
+                        .then(
+                            if (onCategoryIconClick != null && !isSelected) {
+                                Modifier.clickable(onClick = onCategoryIconClick)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = when {
+                            isSelected -> Icons.Rounded.CheckCircle
+                            isSplit -> Icons.AutoMirrored.Rounded.CallSplit
+                            else -> categoryIcon(booking.categorySymbol, booking.categoryName)
+                        },
+                        contentDescription = if (isSelected) "Selected" else if (isSplit) "Split transaction" else "Change category",
+                        tint = if (isSelected) Color.White else catColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                if (booking.checked && !isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(17.dp)
+                            .clip(CircleShape)
+                            .background(rowBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Confirmed",
+                            tint = WalletEmerald,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1146,15 +1168,6 @@ fun RecordRow(
                             )
                         }
                     }
-                    if (booking.checked) {
-                        Spacer(Modifier.width(5.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Confirmed",
-                            tint = WalletEmerald,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
                 }
                 Text(
                     text = subtitleParts.joinToString(" · "),
@@ -1163,6 +1176,17 @@ fun RecordRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val notePreview = booking.note.trim().ifBlank { booking.purpose.trim() }
+                if (notePreview.isNotBlank() && !notePreview.equals(title, ignoreCase = true)) {
+                    Text(
+                        text = "\"$notePreview\"",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (booking.tags.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Row(

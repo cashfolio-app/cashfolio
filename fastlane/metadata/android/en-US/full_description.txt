@@ -1,0 +1,30 @@
+CashFolio is a privacy-first personal finance, budgeting, and portfolio tracker that keeps all your financial data strictly on your device — inside an AES-256 encrypted SQLCipher vault.
+
+No cloud accounts. No tracking. No ads. No telemetry. Open source (GPLv3).
+
+PRIVACY BY DESIGN
+• 100% on-device encrypted vault (SQLCipher AES-256) with passphrase & biometric unlock
+• Zero developer servers — your balances and transactions never leave your phone
+• Direct device-to-bank connections with no middleman storing your financial history
+• Encrypted local vault backups and CSV exports under your full control
+
+DIRECT BANK SYNC (5,000+ BANKS)
+• Native FinTS 3.0 sync for 2,400+ German banks and Sparkassen
+• European Open Banking (PSD2) support for 2,700+ banks across Europe
+• Works fully offline too — manage cash, savings, and manual accounts anytime
+
+BUDGETS & SPENDING INSIGHTS
+• Custom monthly, weekly, yearly, or one-time budgets across accounts, categories, and labels
+• Deep budget analytics: pacing indicators, category/label breakdowns, forecasted spend, and multi-period trends
+• Interactive statistics: Balance Trend, Cash Flow, Spending Breakdown, Outlook, Reports, and more
+• On-device auto-categorization that learns from your past transactions without sending data anywhere
+
+INVESTMENT & ETF PORTFOLIO
+• Track stocks and ETFs by ISIN or ticker with historical daily EUR valuation
+• Portfolio value flows directly into your net-worth and balance trend charts
+• Quote lookups send only the public ticker/ISIN — never your holdings or account data
+
+POWERFUL DAILY TOOLS
+• Split transactions, transfers (including archived accounts), custom categories, labels, and recurring rules
+• Easy migration from Wallet by BudgetBakers (direct one-time API import or multi-account CSV import)
+• Clean Material 3 interface built for speed and clarity

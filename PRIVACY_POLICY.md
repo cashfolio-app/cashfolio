@@ -72,7 +72,7 @@ If this Privacy Policy is updated, the revised version will be published in the 
 
 If you have questions about this Privacy Policy or CashFolio's data practices, please open an issue on the project's GitHub repository:
 
-- **Repository:** <https://github.com/GiroCrab/GiroCrab>
+- **Repository:** <https://github.com/cashfolio-app/cashfolio>
 
 ---
 

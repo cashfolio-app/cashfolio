@@ -97,6 +97,10 @@ fun RecordsScreen(
     }
     val selectionMode = selectedIds.isNotEmpty()
 
+    androidx.activity.compose.BackHandler(enabled = selectionMode) {
+        selectedIds = emptySet()
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Header: sleek rounded Selection Bar when selecting, Search Bar otherwise
         Column(

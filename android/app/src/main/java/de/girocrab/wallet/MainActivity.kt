@@ -619,26 +619,24 @@ private fun WalletAppShell(
         )
     }
 
-    if (!state.isLocked) {
-        detailBudgetId?.let { id ->
-            val detailBudget = state.walletBudgets.firstOrNull { it.id == id }
-            if (detailBudget != null) {
-                BudgetDetailScreen(
-                    budget = detailBudget,
-                    state = state,
-                    refreshKey = state.bookings.size to state.walletBudgets,
-                    onLoadAnalysis = vm::loadBudgetAnalysis,
-                    onEditBudget = {
-                        editingBudget = detailBudget
-                        showBudgetEditor = true
-                    },
-                    onBookingClick = { activeBooking = it },
-                    onCategoryIconClick = { quickCategoryBooking = it },
-                    onDismiss = { detailBudgetId = null },
-                )
-            } else if (!state.isLoading) {
-                detailBudgetId = null
-            }
+    detailBudgetId?.let { id ->
+        val detailBudget = state.walletBudgets.firstOrNull { it.id == id }
+        if (detailBudget != null) {
+            BudgetDetailScreen(
+                budget = detailBudget,
+                state = state,
+                refreshKey = state.bookings.size to state.walletBudgets,
+                onLoadAnalysis = vm::loadBudgetAnalysis,
+                onEditBudget = {
+                    editingBudget = detailBudget
+                    showBudgetEditor = true
+                },
+                onBookingClick = { activeBooking = it },
+                onCategoryIconClick = { quickCategoryBooking = it },
+                onDismiss = { detailBudgetId = null },
+            )
+        } else if (!state.isLoading && state.walletBudgets.isNotEmpty()) {
+            detailBudgetId = null
         }
     }
 

@@ -104,6 +104,16 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty(
+                "cashfolio.screenshots",
+                System.getProperty("cashfolio.screenshots") ?: "false",
+            )
+        }
+    }
+
     sourceSets["main"].apply {
         // Rust core .so and UniFFI Kotlin bindings built by scripts/build-rust-android.sh
         jniLibs.srcDir("src/main/jniLibs")
@@ -136,4 +146,8 @@ dependencies {
 
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(composeBom)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

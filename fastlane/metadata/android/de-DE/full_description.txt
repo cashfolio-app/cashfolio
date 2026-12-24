@@ -1,0 +1,30 @@
+CashFolio ist dein datenschutzfreundliches Haushaltsbuch mit Budgetplanung, ETF-Depot-Tracking und direktem Bankabruf — komplett lokal auf deinem Gerät in einem AES-256-verschlüsselten SQLCipher-Tresor.
+
+Keine Cloud-Konten. Kein Tracking. Keine Werbung. Open Source (GPLv3).
+
+DATENSCHUTZ AB DER ERSTEN ZEILE CODE
+• 100 % lokaler, AES-256-verschlüsselter Tresor (SQLCipher) mit Passwort- & Biometrie-Sperre
+• Keine Entwickler-Server — deine Kontostände und Umsätze verlassen dein Smartphone nicht
+• Direkte Verbindung zwischen deinem Gerät und deiner Bank ohne Zwischenspeicherung
+• Verschlüsselte lokale Backups und CSV-Exporte jederzeit unter deiner Kontrolle
+
+DIREKTER BANKABRUF (5.000+ BANKEN)
+• Nativer FinTS-3.0-Abruf für über 2.400 deutsche Banken, Sparkassen und Volksbanken
+• Europäisches Open Banking (PSD2) für über 2.700 weitere Banken
+• Auch komplett offline nutzbar für Bargeld, Rücklagen und manuelle Konten
+
+BUDGETS & AUSWERTUNGEN
+• Flexible Budgets (monatlich, wöchentlich, jährlich oder einmalig) nach Konten, Kategorien und Labels
+• Detaillierte Budget-Analyse: Fortschritt, Kategorien-/Label-Aufschlüsselung, Prognose und Trendverlauf
+• Umfangreiche Statistiken: Kontostandsverlauf, Cashflow, Ausgabenverteilung, Ausblick und Berichte
+• Lokale Auto-Kategorisierung direkt auf dem Gerät, die aus deinen Buchungen lernt
+
+ETF- & AKTIEN-PORTFOLIO
+• Verfolge ETFs und Aktien per ISIN oder Ticker inklusive historischer Tagesbewertung in EUR
+• Dein Depotwert fließt direkt in deinen gesamten Vermögensverlauf ein
+• Kursabfragen senden ausschließlich das öffentliche Kürzel bzw. die ISIN — niemals deine Stückzahlen
+
+DURCHDACHTE ALLTAGSFUNKTIONEN
+• Split-Buchungen, Umbuchungen (auch mit geschlossenen Konten), eigene Kategorien, Labels und Daueraufträge
+• Einfacher Umstieg von Wallet by BudgetBakers (einmaliger API-Import oder CSV-Import)
+• Aufgeräumtes Material-3-Design ohne Ballast

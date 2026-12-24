@@ -1,8 +1,22 @@
 # CashFolio
 
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="CashFolio — Private Personal Finance, Budgets & Bank Sync" width="760" />
+</p>
+
 **Private, local-first personal finance, banking & portfolio tracking for Android.**
 
 CashFolio keeps your entire financial life in an **encrypted on-device vault** — with zero cloud accounts, zero telemetry, zero ads, and full control over your data. Built with Kotlin & Jetpack Compose (`android/`) on top of the platform-independent Rust core (`core/girocrab-core/`, based on [`girocrab-core`](https://github.com/GiroCrab/GiroCrab)).
+
+## Screenshots
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-Dashboard.png" alt="Dashboard" width="18%" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-Statistics.png" alt="Statistics" width="18%" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-BudgetAnalysis.png" alt="Budget Analysis" width="18%" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-Planning.png" alt="Planning" width="18%" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-Portfolio.png" alt="ETF Portfolio" width="18%" />
+</p>
 
 ---
 

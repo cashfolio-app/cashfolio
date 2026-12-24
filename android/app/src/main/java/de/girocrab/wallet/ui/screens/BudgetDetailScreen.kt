@@ -139,25 +139,52 @@ fun BudgetDetailScreen(
     onCategoryIconClick: (Booking) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    BudgetDetailContent(
+        budget = budget,
+        state = state,
+        refreshKey = refreshKey,
+        onLoadAnalysis = onLoadAnalysis,
+        onEditBudget = onEditBudget,
+        onBookingClick = onBookingClick,
+        onCategoryIconClick = onCategoryIconClick,
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BudgetDetailContent(
+    budget: WalletBudgetStatus,
+    state: WalletUiState,
+    refreshKey: Any,
+    onLoadAnalysis: suspend (WalletBudgetStatus, Int) -> BudgetAnalysisSnapshot,
+    onEditBudget: () -> Unit,
+    onBookingClick: (Booking) -> Unit,
+    onCategoryIconClick: (Booking) -> Unit,
+    onDismiss: () -> Unit,
+    initialSnapshot: BudgetAnalysisSnapshot? = null,
+) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Overview, 1 = Records
     var periodOffset by rememberSaveable(budget.id) { mutableIntStateOf(0) }
-    var snapshot by remember(budget.id) { mutableStateOf<BudgetAnalysisSnapshot?>(null) }
-    var isLoading by remember(budget.id) { mutableStateOf(true) }
+    var snapshot by remember(budget.id, initialSnapshot) { mutableStateOf(initialSnapshot) }
+    var isLoading by remember(budget.id, initialSnapshot) { mutableStateOf(initialSnapshot == null) }
 
     LaunchedEffect(budget, periodOffset, refreshKey) {
+        if (initialSnapshot != null && periodOffset == 0) {
+            snapshot = initialSnapshot
+            isLoading = false
+            return@LaunchedEffect
+        }
         isLoading = true
         snapshot = runCatching { onLoadAnalysis(budget, periodOffset) }.getOrNull()
         isLoading = false
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
@@ -278,7 +305,6 @@ fun BudgetDetailScreen(
             }
         }
     }
-}
 
 @Composable
 private fun BudgetPeriodPagerBar(
