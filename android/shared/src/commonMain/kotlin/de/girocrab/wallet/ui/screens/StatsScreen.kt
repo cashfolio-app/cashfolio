@@ -463,6 +463,16 @@ private fun NetWorthTab(state: WalletUiState) {
                 owed.forEach { AccountAmountRow(it, state) }
             }
         }
+        val byCurrency = counted.groupBy { it.currency.ifBlank { state.primaryCurrency } }
+            .mapValues { (_, accounts) -> accounts.sumOf { it.balanceCents } }
+        if (byCurrency.size > 1) {
+            WalletDashboardCard(title = "By currency") {
+                val colors = listOf(WalletEmerald, WalletTransferBlue, WalletAmber, Color(0xFF7E57C2), Color(0xFF00ACC1))
+                byCurrency.entries.sortedByDescending { it.key == state.primaryCurrency }.forEachIndexed { idx, (currency, cents) ->
+                    AmountRow(currency, "", formatMoney(cents, currency, state.privacyMode), colors[idx % colors.size])
+                }
+            }
+        }
         val left = shown.size - counted.size
         if (left > 0) Hint(if (left == 1) "1 account isn't counted in your total." else "$left accounts aren't counted in your total.")
     }

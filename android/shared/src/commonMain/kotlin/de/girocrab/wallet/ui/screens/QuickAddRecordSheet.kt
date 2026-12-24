@@ -1,6 +1,5 @@
 package de.girocrab.wallet.ui.screens
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -169,7 +169,7 @@ fun QuickAddRecordSheet(
         (toAccount != null && toAccount.id !in manualAccountIds)
 
     val amountColor = when (type) {
-        RecordType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+        RecordType.EXPENSE -> WalletExpenseRed
         RecordType.INCOME -> WalletIncomeGreen
         RecordType.TRANSFER -> WalletTransferBlue
     }

@@ -42,10 +42,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.girocrab.wallet.core.AccountKind
+import de.girocrab.wallet.core.DailyBalance
+import de.girocrab.wallet.core.PlannedPayment
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.plusDays
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.theme.WalletAmber
@@ -330,6 +333,17 @@ private fun PlannedTabContent(state: WalletUiState) {
     }
 }
 
+/** Balance at the end of each day from today on, if only [payments] happen. */
+internal fun balanceForecast(nowCents: Long, payments: List<PlannedPayment>, days: Int): List<DailyBalance> {
+    val byDate = payments.groupBy { it.date.take(10) }
+    var balance = nowCents
+    return (0..days).map { offset ->
+        val date = today().plusDays(offset.toLong()).toString()
+        if (offset > 0) balance += byDate[date].orEmpty().sumOf { it.amountCents }
+        DailyBalance(date, balance)
+    }
+}
+
 /** What the everyday accounts will hold in 30 days if only the payments listed below happen. */
 @Composable
 private fun ForecastCard(state: WalletUiState) {
@@ -349,7 +363,24 @@ private fun ForecastCard(state: WalletUiState) {
             formatMoney(later, state.primaryCurrency, state.privacyMode),
             if (later < 0L) WalletExpenseRed else MaterialTheme.colorScheme.onSurface,
         )
+        val days = remember(now, payments) { balanceForecast(now, payments, 30) }
+        days.firstOrNull { it.balanceCents < 0L }?.let {
+            Text(
+                "Goes below zero on ${formatShortDate(it.date)}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = WalletExpenseRed,
+            )
+        }
         Hint("Now ${formatMoney(now, state.primaryCurrency, state.privacyMode)}. Everyday spending isn't included.")
+        Spacer(Modifier.height(10.dp))
+        BalanceTrendChart(
+            points = days,
+            privacyMode = state.privacyMode,
+            currency = state.primaryCurrency,
+            lineColor = WalletEmerald,
+            chartHeight = 128.dp,
+        )
     }
 }
 
@@ -382,7 +413,7 @@ private fun PaymentRow(name: String, detail: String, amountCents: Long, state: W
             formatMoney(amountCents, state.primaryCurrency, state.privacyMode, showPlus = true),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (amountCents >= 0L) WalletIncomeGreen else MaterialTheme.colorScheme.onSurface,
+            color = if (amountCents >= 0L) WalletIncomeGreen else WalletExpenseRed,
         )
     }
 }

@@ -359,8 +359,8 @@ fun BalanceTrendChart(
 }
 
 val ComparisonNow = Color(0xFF00A36F)
-val ComparisonBefore = Color(0xFF6B7A89)
-val ComparisonYearAgo = Color(0xFFB9C3CC)
+val ComparisonBefore = Color(0xFF7E57C2)
+val ComparisonYearAgo = Color(0xFFF2A33A)
 
 @Composable
 fun PeriodComparisonChart(

@@ -279,7 +279,7 @@ fun RecordDetailSheet(
     }
     val headerColor = when {
         isTransfer -> WalletTransferBlue
-        signedAmountCents < 0L -> MaterialTheme.colorScheme.onSurface
+        signedAmountCents < 0L -> WalletExpenseRed
         else -> WalletIncomeGreen
     }
     val chosenCategory = categories.firstOrNull { it.id == selectedCategoryId }

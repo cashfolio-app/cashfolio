@@ -1,5 +1,6 @@
 package de.girocrab.wallet
 
+import de.girocrab.wallet.platform.plusDays
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.BookingDirection
 import de.girocrab.wallet.core.BookingFilter
@@ -122,5 +123,16 @@ class CategoryCatalogTest {
         assertEquals("Bills & fees", CsvImport.resolveFullPath("Communication, PC", false))
         assertEquals("Other", CsvImport.resolveFullPath("Others", false))
         assertNull(CsvImport.resolveFullPath("Geliehen", false))
+    }
+
+    @Test
+    fun balanceForecastAddsPaymentsOnTheirDay() {
+        fun pay(inDays: Long, cents: Long) = de.girocrab.wallet.core.PlannedPayment(
+            id = "$inDays/$cents", kind = de.girocrab.wallet.core.PlannedKind.entries.first(), accountId = 1L, accountName = "",
+            date = de.girocrab.wallet.platform.today().plusDays(inDays).toString(), counterparty = "", counterpartyIban = "",
+            amountCents = cents, purpose = "", rhythmUnit = "", rhythmInterval = 0u,
+        )
+        val days = de.girocrab.wallet.ui.screens.balanceForecast(100L, listOf(pay(2, -150L), pay(2, 20L), pay(4, 500L), pay(9, -1L)), 5)
+        assertEquals(listOf(100L, 100L, -30L, -30L, 470L, 470L), days.map { it.balanceCents })
     }
 }
