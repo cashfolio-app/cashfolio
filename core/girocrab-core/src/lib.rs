@@ -94,6 +94,8 @@ pub mod text;
 pub mod user_groups;
 pub mod vault;
 pub mod vault_manager;
+#[cfg(feature = "wallet-bridge")]
+pub mod wallet_bridge;
 pub mod wallet_ext;
 pub mod wealth_optimizer;
 pub mod wealth_snapshot;

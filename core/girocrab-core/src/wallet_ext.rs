@@ -8,6 +8,7 @@ use crate::error::CoreError;
 use crate::vault::Vault;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CoreTransferPair {
     pub a_booking_id: i64,
     pub a_account_id: i64,
@@ -16,6 +17,7 @@ pub struct CoreTransferPair {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CoreSplitTransferLink {
     pub split_uuid: String,
     pub parent_booking_id: i64,
@@ -25,6 +27,7 @@ pub struct CoreSplitTransferLink {
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CorePortfolioPosition {
     pub id: String,
     pub account_id: i64,
@@ -40,6 +43,7 @@ pub struct CorePortfolioPosition {
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CorePortfolioTrade {
     pub id: String,
     pub account_id: i64,
@@ -54,6 +58,7 @@ pub struct CorePortfolioTrade {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CoreFilterTemplate {
     pub id: String,
     pub name: String,
@@ -67,6 +72,7 @@ pub struct CoreFilterTemplate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CoreWalletBudget {
     pub id: String,
     pub name: String,
