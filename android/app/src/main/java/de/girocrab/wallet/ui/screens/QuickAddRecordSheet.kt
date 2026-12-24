@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -137,12 +139,10 @@ fun QuickAddRecordSheet(
     var selectedCategoryId by remember { mutableStateOf<Long?>(categories.firstOrNull()?.id) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var counterparty by remember { mutableStateOf("") }
-    var purpose by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showNewTagInput by remember { mutableStateOf(false) }
     var newTagName by remember { mutableStateOf("") }
-    var checked by remember { mutableStateOf(true) }
     var pickerTarget by remember { mutableStateOf<AccountPickerTarget?>(null) }
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -176,11 +176,11 @@ fun QuickAddRecordSheet(
             amountCents,
             if (type == RecordType.TRANSFER) null else selectedCategoryId,
             counterparty,
-            purpose,
+            "",
             note,
             date,
             selectedTagIds.toList(),
-            checked,
+            true,
         )
         onDismiss()
     }
@@ -193,15 +193,15 @@ fun QuickAddRecordSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .imePadding(),
         ) {
-            // Colored header: Close / Save bar + 3-way pill + native keyboard amount input
+            // Pinned colored header: Close / Save bar + 3-way pill + hero amount input
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(bannerColor)
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -321,10 +321,12 @@ fun QuickAddRecordSheet(
                 }
             }
 
-            // Account & Category pickers
+            // Scrollable middle body: Account & Category + details
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -441,67 +443,64 @@ fun QuickAddRecordSheet(
                         }
                     }
                 } else {
-                    AccountSelectorCard(
-                        label = "Account",
-                        account = fromAccount,
-                        accountIndex = accounts.indexOfFirst { it.id == fromAccountId }.coerceAtLeast(0),
-                        privacyMode = privacyMode,
-                        onClick = { pickerTarget = AccountPickerTarget.FROM },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                if (type != RecordType.TRANSFER) {
                     val chosenCat = categories.firstOrNull { it.id == selectedCategoryId }
                     val catColor = parseHexColor(chosenCat?.colorHex, WalletEmerald)
-                    Surface(
-                        onClick = { showCategoryPicker = true },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        AccountSelectorCard(
+                            label = "Account",
+                            account = fromAccount,
+                            accountIndex = accounts.indexOfFirst { it.id == fromAccountId }.coerceAtLeast(0),
+                            privacyMode = privacyMode,
+                            onClick = { pickerTarget = AccountPickerTarget.FROM },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            onClick = { showCategoryPicker = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(catColor),
-                                contentAlignment = Alignment.Center,
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    imageVector = categoryIcon(chosenCat?.sfSymbol, chosenCat?.name ?: ""),
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(catColor),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = categoryIcon(chosenCat?.sfSymbol, chosenCat?.name ?: ""),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Category",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = chosenCat?.name ?: "Select",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Category",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = chosenCat?.path?.ifBlank { chosenCat.name } ?: "Select category",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Choose category",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
                         }
                     }
                 }
@@ -532,27 +531,14 @@ fun QuickAddRecordSheet(
                     }
                 }
 
-                Row(
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = purpose,
-                        onValueChange = { purpose = it },
-                        modifier = Modifier.weight(1f),
-                        label = { Text("Description") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        modifier = Modifier.weight(1f),
-                        label = { Text("Note") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                }
+                    label = { Text("Note / Description") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
 
                 // Quick Date Row: Today | Yesterday | Pick Date
                 val todayStr = remember { LocalDate.now().toString() }
@@ -639,29 +625,36 @@ fun QuickAddRecordSheet(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Mark as confirmed", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = checked, onCheckedChange = { checked = it })
-                }
+                Spacer(Modifier.height(4.dp))
+            }
 
-                Button(
-                    onClick = { doSave() },
-                    enabled = canSave,
+            // Pinned bottom Save CTA — always visible without scrolling
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = bannerColor),
+                        .navigationBarsPadding(),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Save ${type.label}", fontWeight = FontWeight.Bold)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Button(
+                        onClick = { doSave() },
+                        enabled = canSave,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = bannerColor),
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Save ${type.label}", fontWeight = FontWeight.Bold)
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
