@@ -42,7 +42,7 @@ FinTS 3.0 requires a registered DK Product ID (`FINTS_PRODUCT_ID=...`) at build 
 
 ```bash
 cd android
-./gradlew assembleRelease   # or bundleRelease
+./gradlew assembleRelease   # or bundleRelease for an .aab
 ```
 
 To regenerate the store screenshots locally (runs on JVM via Robolectric, no emulator needed):

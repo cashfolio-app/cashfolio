@@ -206,9 +206,7 @@ private fun BiometricLockOverlay(onUnlockRequest: () -> Unit, onLeave: () -> Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WalletAppShell(
-    vm: WalletViewModel,
-) {
+private fun WalletAppShell(vm: WalletViewModel) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -644,9 +642,7 @@ private fun WalletAppShell(
             onSetMonthStartDay = vm::setMonthStartDay,
             onExportBackup = vm::exportEncryptedBackup,
             onRestoreBackup = vm::restoreEncryptedBackup,
-            onOpenBankSync = {
-                showBankSync = true
-            },
+            onOpenBankSync = { showBankSync = true },
             onOpenWalletMigration = {
                 showWalletMigration = true
             },
@@ -734,9 +730,7 @@ private fun WalletAppShell(
         !showAddAccount
     ) {
         WelcomeOnboardingDialog(
-            onConnectBank = {
-                showBankSync = true
-            },
+            onConnectBank = { showBankSync = true },
             onMigrateFromWallet = {
                 showWalletMigration = true
             },

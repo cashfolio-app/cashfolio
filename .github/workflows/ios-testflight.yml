@@ -50,6 +50,8 @@ jobs:
         working-directory: ios
         run: |
           xcodegen generate
+          xcodebuild -project CashFolio.xcodeproj -target CashFolio -configuration Release -showBuildSettings 2>/dev/null \
+            | grep -qE 'TARGETED_DEVICE_FAMILY = 1$' || { echo "::error::The app must be iPhone only"; exit 1; }
           xcodebuild archive -project CashFolio.xcodeproj -scheme CashFolio -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/CashFolio.xcarchive \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
