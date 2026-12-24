@@ -8,6 +8,18 @@ platform :ios do
       issuer_id: ENV.fetch("ISSUER_ID"),
       key_content: ENV.fetch("KEY"),
     )
+    # Apple gives a new language the main name of the app, which can be taken in that language.
+    # So every language gets its own name before the rest is uploaded.
+    info = Spaceship::ConnectAPI::App.find("de.cashfolio.app").fetch_edit_app_info
+    existing = info.get_app_info_localizations
+    existing.each { |l| UI.message("App Store name in #{l.locale}: #{l.name}") }
+    Dir[File.expand_path("metadata/ios/*/name.txt", __dir__)].each do |file|
+      locale = File.basename(File.dirname(file))
+      next if existing.any? { |l| l.locale == locale }
+      name = File.read(file).strip
+      UI.message("Adding #{locale} as #{name}")
+      info.create_app_info_localization(attributes: { locale: locale, name: name })
+    end
     upload_to_app_store(
       app_identifier: "de.cashfolio.app",
       app_version: ENV.fetch("VERSION"),
