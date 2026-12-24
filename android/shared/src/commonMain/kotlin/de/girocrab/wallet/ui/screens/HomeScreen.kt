@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -543,21 +545,16 @@ private fun AccountCard(
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) color else color.copy(alpha = 0.13f))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { this.selected = selected }
             .padding(horizontal = 10.dp, vertical = 9.dp),
     ) {
-        Row {
-            Text(
-                account.name,
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
-                color = content,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (selected) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(15.dp))
-            }
-        }
+        Text(
+            account.name,
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+            color = content,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(5.dp))
         Spacer(Modifier.weight(1f))
         val balance = formatMoney(account.balanceCents, account.currency, privacyMode)

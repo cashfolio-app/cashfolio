@@ -1,6 +1,7 @@
 package de.girocrab.wallet
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
@@ -24,6 +25,12 @@ class MainActivity : FragmentActivity(), AppHost {
         enableEdgeToEdge()
         val platform = androidPlatform(applicationContext)
         setContent { WalletApp(platform = platform, host = this, callbackUrls = callbackUrls) }
+    }
+
+    /** Rotating or switching to dark mode keeps the page with everything typed; only the bar icons need an update. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {
