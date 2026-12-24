@@ -1,5 +1,18 @@
 package de.girocrab.wallet
 
+import androidx.compose.ui.test.performScrollTo
+import de.girocrab.wallet.core.ManualBookingSetup
+import de.girocrab.wallet.core.WalletCore
+import de.girocrab.wallet.core.Vault
+import kotlin.test.assertTrue
+import kotlin.math.abs
+import de.girocrab.wallet.model.WalletViewModel
+import de.girocrab.wallet.core.CategoryRole
+import de.girocrab.wallet.core.BookingScope
+import de.girocrab.wallet.core.BookingFilter
+import de.girocrab.wallet.core.BookingDirection
+import de.girocrab.wallet.core.Booking
+import de.girocrab.wallet.core.AccountKind
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.ComposeUiTest
@@ -36,8 +49,20 @@ class IosAppTest {
     private val dir = kotlin.io.path.createTempDirectory("ios-app").toFile()
     private val keys = mutableMapOf<String, ByteArray>()
 
+    private val realCore = JsonWalletCore(BridgeTransport())
+
+    /** The demo data has no transfer with both sides in synced accounts, so tests can add one. */
+    private val treatedAsSynced = mutableSetOf<Long>()
+
     private val platform = AppPlatform(
-        core = JsonWalletCore(BridgeTransport()),
+        core = object : WalletCore by realCore {
+            override fun openVault(path: String, key: ByteArray): Vault {
+                val vault = realCore.openVault(path, key)
+                return object : Vault by vault {
+                    override fun listOfflineAccountIds() = vault.listOfflineAccountIds() - treatedAsSynced
+                }
+            }
+        },
         files = object : AppFiles {
             override fun path(name: String) = File(dir, name).path
             override fun size(name: String) = File(dir, name).length()
@@ -77,8 +102,7 @@ class IosAppTest {
 
     @Test
     fun appShowsVaultDataOnEveryTab() {
-        keys["wallet_personal.key"] = ByteArray(32) { 5 }
-        platform.core.openVault(platform.files.path("wallet_personal.sqlite"), ByteArray(32) { 5 }).use { it.seedDemoData() }
+        seededVault()
         runDesktopComposeUiTest(width = 393, height = 852) {
             setContent {
                 CompositionLocalProvider(LocalIosStyle provides true) { WalletApp(platform, host, CallbackUrls()) }
@@ -93,6 +117,150 @@ class IosAppTest {
             }
             onAllNodesWithContentDescription("Privacy & Vault Settings").onFirst().performClick()
             shot("5-settings")
+        }
+    }
+
+    private fun seededVault(): Vault {
+        keys["wallet_personal.key"] = ByteArray(32) { 5 }
+        platform.core.openVault(platform.files.path("wallet_personal.sqlite"), ByteArray(32) { 5 }).use { it.seedDemoData() }
+        return runBlocking {
+            // The open vault is shared process-wide; switching modes drops the one from the previous test
+            WalletVaultManager(platform).run {
+                openVault(WalletVaultManager.VaultMode.DEMO)
+                openVault(WalletVaultManager.VaultMode.PERSONAL)
+            }
+        }
+    }
+
+    private fun bookings(v: Vault) = v.listTransactions(
+        BookingFilter(
+            accountIds = emptyList(), categoryId = null, includeSubcategories = true, uncategorizedOnly = false,
+            search = null, dateFrom = null, dateTo = null, limit = 0u, offset = 0u, scope = BookingScope.ALL,
+            merchantKey = null, direction = BookingDirection.ALL, checked = null, wholeDays = false,
+        ),
+    ).transactions
+
+    private fun WalletViewModel.toTransfer(b: Booking, other: Long, note: String = "mine") {
+        val before = uiState.value.snackbarMessage
+        val own = b.accountId
+        updateTransfer(b, if (b.amountCents < 0) own else other, if (b.amountCents < 0) other else own, abs(b.amountCents), b.bookingDate.take(10), b.counterparty, b.purpose, note, emptyList(), true)
+        val end = System.currentTimeMillis() + 15_000
+        while (uiState.value.snackbarMessage.let { it == null || it == before } && System.currentTimeMillis() < end) Thread.sleep(20)
+        println("Transfer: ${uiState.value.snackbarMessage}")
+        clearSnackbar()
+    }
+
+    @Test
+    fun syncedRecordsBecomeTransfers() {
+        val v = seededVault()
+        val manual = v.listOfflineAccountIds().toSet() + v.createOfflineAccount("Sparschwein", AccountKind.CASH, "EUR", 0)
+        val giro = v.createOfflineAccount("Giro", AccountKind.CHECKING, "EUR", 0)
+        val savings = v.createOfflineAccount("Tagesgeld", AccountKind.SAVINGS, "EUR", 0)
+        fun record(account: Long, date: String, cents: Long) =
+            v.saveManualBooking(account, null, ManualBookingSetup(date, cents, "Max Muster", "Sparen", null, "from the bank"))
+        val giroSide = record(giro, "2026-12-10", -77_700)
+        val savingsSide = record(savings, "2026-12-11", 77_700)
+        treatedAsSynced += listOf(giro, savings)
+        val vm = WalletViewModel(platform)
+        while (vm.uiState.value.isLoading) Thread.sleep(20)
+        val synced = bookings(v).filter { it.accountId !in manual && it.splitCount == 0u }
+        val neutral = { id: Long -> v.listCategories(null, null).single { it.id == bookings(v).single { b -> b.id == id }.categoryId }.effectiveRole == CategoryRole.NEUTRAL }
+
+        // Synced to synced: links the record that is already there
+        val out = synced.single { it.id == giroSide }
+        val into = synced.single { it.id == savingsSide }
+        val count = bookings(v).size
+        vm.toTransfer(out, into.accountId)
+        assertEquals(count, bookings(v).size, "nothing may be created between synced accounts")
+        assertEquals(setOf(out.id, into.id), v.listTransferPairs().single { it.aBookingId == out.id || it.bBookingId == out.id }.let { setOf(it.aBookingId, it.bBookingId) })
+        assertTrue(neutral(out.id) && neutral(into.id))
+        assertEquals(into.note, bookings(v).single { it.id == into.id }.note, "the other record keeps its note")
+        assertEquals("mine", bookings(v).single { it.id == out.id }.note)
+
+        // And back: both records are normal again and no longer linked
+        val saved = bookings(v).single { it.id == out.id }
+        vm.saveRecordFull(saved, saved.amountCents, saved.bookingDate, null, saved.counterparty, saved.purpose, saved.note, emptyList(), true, null)
+        while (vm.uiState.value.snackbarMessage == null) Thread.sleep(20)
+        assertEquals("Record updated", vm.uiState.value.snackbarMessage)
+        vm.clearSnackbar()
+        assertTrue(v.listTransferPairs().none { it.aBookingId == out.id || it.bBookingId == out.id })
+        assertTrue(bookings(v).filter { it.id == out.id || it.id == into.id }.all { it.categoryId == null })
+
+        // Other account not in CashFolio
+        val lonely = synced.first { it.id != out.id && it.id != into.id && it.accountId != savings && it.categoryId != null && !neutral(it.id) }
+        vm.toTransfer(lonely, 0L)
+        assertTrue(neutral(lonely.id))
+        assertEquals(count, bookings(v).size)
+
+        // Synced to manual: creates the other side once, also when saved again
+        val piggy = v.listAccounts().single { it.name == "Sparschwein" }.id
+        val cash = synced.first { it.id !in setOf(out.id, into.id, lonely.id) && !neutral(it.id) }
+        vm.toTransfer(cash, piggy)
+        vm.toTransfer(cash, piggy, note = "again")
+        assertEquals(count + 1, bookings(v).size)
+        assertEquals(-cash.amountCents, bookings(v).single { it.accountId == piggy }.amountCents)
+
+        // Nothing the bank sent has changed
+        for (b in synced) {
+            val now = bookings(v).single { it.id == b.id }
+            assertEquals(listOf(b.amountCents, b.bookingDate, b.counterparty, b.purpose, b.accountId), listOf(now.amountCents, now.bookingDate, now.counterparty, now.purpose, now.accountId))
+        }
+
+        // Only clear matches are linked
+        fun match(vararg days: String) = WalletViewModel.findTransferCounterpart(
+            days.mapIndexed { i, d -> into.copy(id = 900L + i, bookingDate = d) }, into.amountCents, into.currency, "2026-03-10", emptySet(),
+        )?.id
+        assertEquals(901L, match("2026-03-13", "2026-03-11"))
+        assertEquals(900L, match("2026-03-17"))
+        assertNull(match("2026-03-18"))
+        assertNull(match("2026-03-09", "2026-03-11"))
+    }
+
+    /** Renders every main screen in full length for a design review: build/ios-style/review-*.png */
+    @Test
+    fun rendersScreensForReview() {
+        seededVault()
+        runDesktopComposeUiTest(width = 393, height = 2600) {
+            setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
+            waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Girokonto", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            shot("review-home")
+            for (tab in listOf("Records", "Planning", "Stats")) {
+                onAllNodesWithText(tab).onLast().performClick()
+                waitForIdle()
+                Thread.sleep(500)
+                shot("review-${tab.lowercase()}")
+            }
+            for (tab in listOf("Outlook", "Cash-flow", "Spending", "Credit", "Reports", "Assets")) {
+                val nodes = onAllNodesWithText(tab)
+                if (nodes.fetchSemanticsNodes().isEmpty()) continue
+                nodes.onFirst().performScrollTo().performClick()
+                waitForIdle()
+                Thread.sleep(300)
+                shot("review-stats-${tab.lowercase()}")
+            }
+            onAllNodesWithContentDescription("Privacy & Vault Settings").onFirst().performClick()
+            shot("review-settings")
+        }
+    }
+
+    @Test
+    fun transferCanBeChosenOnASyncedRecord() {
+        val v = seededVault()
+        val edeka = bookings(v).first { it.counterparty.startsWith("EDEKA") }
+        runDesktopComposeUiTest(width = 393, height = 1100) {
+            setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("My Accounts").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Records").onLast().performClick()
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("EDEKA").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("EDEKA").onFirst().performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Transfer").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Transfer").onLast().performClick()
+            shot("6-transfer")
+            onAllNodesWithText("Save changes").onLast().performClick()
+            waitUntil(timeoutMillis = 10_000) {
+                val now = bookings(v).single { it.id == edeka.id }
+                v.listCategories(null, null).any { it.id == now.categoryId && it.effectiveRole == CategoryRole.NEUTRAL }
+            }
         }
     }
 

@@ -171,18 +171,18 @@ fun RecordDetailSheet(
         absAmountCents: Long,
         newDate: String,
         newLabel: String,
+        newPurpose: String,
         newNote: String,
         newTagIds: List<Long>,
         newChecked: Boolean,
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
-    onMirrorAsTransfer: ((targetManualAccountId: Long) -> Unit)? = null,
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
     onMarkRecurring: (RecurrenceInterval) -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val manualAccountIds = remember(manualAccounts) { manualAccounts.map { it.id }.toSet() }
-    val isTransfer = remember(booking.id, booking.splitCount, transferLink, categories) {
+    val isSavedTransfer = remember(booking.id, booking.splitCount, transferLink, categories) {
         booking.splitCount == 0u && (
             transferLink != null ||
                 categories.firstOrNull { it.id == booking.categoryId }?.role == de.girocrab.wallet.core.CategoryRole.NEUTRAL ||
@@ -190,6 +190,12 @@ fun RecordDetailSheet(
                 booking.counterparty.startsWith("Transfer ← ")
             )
     }
+    // Bank-synced records can be turned into a transfer; amount and own account stay as the bank sent them
+    var markAsTransfer by remember(booking.id, isSavedTransfer) { mutableStateOf(isSavedTransfer) }
+    val otherLegId = transferLink?.let { if (it.outAccountId == booking.accountId) it.inAccountId else it.outAccountId }
+    // A created manual counterpart has to be deleted first, so it is never left behind or removed unasked
+    val canSwitchTransfer = !isManualAccount && linkedTrade == null && otherLegId !in manualAccountIds
+    val isTransfer = if (canSwitchTransfer) markAsTransfer else isSavedTransfer
     val initialFromId = remember(booking.id, transferLink, allAccounts) {
         when {
             transferLink != null -> transferLink.outAccountId
@@ -230,7 +236,6 @@ fun RecordDetailSheet(
     var checked by remember(booking.id) { mutableStateOf(booking.checked) }
 
     var showDatePicker by remember { mutableStateOf(false) }
-    var showMirrorPicker by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showNewTagInput by remember { mutableStateOf(false) }
     var newTagName by remember { mutableStateOf("") }
@@ -279,6 +284,10 @@ fun RecordDetailSheet(
         signedAmountCents < 0L -> WalletExpenseRed
         else -> WalletIncomeGreen
     }
+    val headerChipColors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+        labelColor = Color.White,
+        disabledLabelColor = Color.White.copy(alpha = 0.5f),
+    )
     val chosenCategory = categories.firstOrNull { it.id == selectedCategoryId }
     val transferHasManual = (transferFromId in manualAccountIds) || (transferToId in manualAccountIds)
 
@@ -334,7 +343,7 @@ fun RecordDetailSheet(
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
-                    } else if (isTransfer) {
+                    } else if (isSavedTransfer && !canSwitchTransfer) {
                         Text(
                             text = "⇄ Transfer",
                             style = MaterialTheme.typography.labelLarge,
@@ -346,20 +355,40 @@ fun RecordDetailSheet(
                             FilterChip(
                                 selected = isExpense,
                                 onClick = { isExpense = true },
+                                colors = headerChipColors,
                                 label = { Text("Expense") },
                             )
                             FilterChip(
                                 selected = !isExpense,
                                 onClick = { isExpense = false },
+                                colors = headerChipColors,
                                 label = { Text("Income") },
                             )
                         }
                     } else {
-                        Text(
-                            text = "Bank-synced",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = !isTransfer,
+                                onClick = {
+                                    markAsTransfer = false
+                                    if (categories.firstOrNull { it.id == selectedCategoryId }?.role == de.girocrab.wallet.core.CategoryRole.NEUTRAL) {
+                                        selectedCategoryId = null
+                                    }
+                                },
+                                colors = headerChipColors,
+                                label = { Text(if (booking.amountCents < 0L) "Expense" else "Income") },
+                            )
+                            FilterChip(
+                                selected = isTransfer,
+                                onClick = {
+                                    markAsTransfer = true
+                                    splitsExpanded = false
+                                },
+                                enabled = booking.splitCount == 0u,
+                                colors = headerChipColors,
+                                label = { Text("Transfer") },
+                            )
+                        }
                     }
                 }
                 Text(
@@ -443,7 +472,8 @@ fun RecordDetailSheet(
                 }
 
                 // Editable From ↔ To accounts for Transfers; 2-level Category picker for Expenses/Income
-                if (isTransfer && allAccounts.size >= 2) {
+                if (isTransfer && (allAccounts.size >= 2 || !isManualAccount)) {
+                    val ownIsFrom = booking.amountCents < 0L
                     val fromAcc = allAccounts.firstOrNull { it.id == transferFromId }
                     val toAcc = allAccounts.firstOrNull { it.id == transferToId }
                     Row(
@@ -456,7 +486,7 @@ fun RecordDetailSheet(
                             account = fromAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == fromAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
-                            onClick = { transferPickerForFrom = true },
+                            onClick = { if (isManualAccount || !ownIsFrom) transferPickerForFrom = true },
                             modifier = Modifier.weight(1f),
                         )
                         androidx.compose.material3.IconButton(
@@ -465,6 +495,7 @@ fun RecordDetailSheet(
                                 transferFromId = transferToId
                                 transferToId = prevFrom
                             },
+                            enabled = isManualAccount,
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
@@ -477,8 +508,20 @@ fun RecordDetailSheet(
                             account = toAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == toAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
-                            onClick = { transferPickerForFrom = false },
+                            onClick = { if (isManualAccount || ownIsFrom) transferPickerForFrom = false },
                             modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (!isManualAccount) {
+                        Text(
+                            text = if (canSwitchTransfer) {
+                                "Pick the other account, or leave it empty if it isn't in CashFolio. " +
+                                    "In a synced account, the matching record is linked. In a manual account, it is created."
+                            } else {
+                                "To undo this transfer, first delete its record in the manual account."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else if (!isTransfer) {
@@ -894,13 +937,14 @@ fun RecordDetailSheet(
                             } else {
                                 null
                             }
-                            if (isTransfer && allAccounts.size >= 2) {
+                            if (isTransfer && !splitsExpanded && (allAccounts.size >= 2 || !isManualAccount)) {
                                 onSaveTransfer(
                                     transferFromId,
                                     transferToId,
                                     absAmountCents.takeIf { it > 0L } ?: abs(booking.amountCents),
                                     dateText,
                                     counterpartyText,
+                                    purposeText,
                                     noteText,
                                     selectedTagIds.toList(),
                                     checked,
@@ -922,7 +966,9 @@ fun RecordDetailSheet(
                             onDismiss()
                         },
                         enabled = if (isTransfer && !splitsExpanded) {
-                            transferFromId != 0L && transferToId != 0L && transferFromId != transferToId && transferHasManual && (absAmountCents > 0L || abs(booking.amountCents) > 0L)
+                            transferFromId != transferToId &&
+                                (!isManualAccount || (transferFromId != 0L && transferToId != 0L && transferHasManual)) &&
+                                (absAmountCents > 0L || abs(booking.amountCents) > 0L)
                         } else if (splitsExpanded) {
                             val allocated = splitParts.sumOf { ((it.amountText.replace(',', '.').toDoubleOrNull() ?: 0.0) * 100.0).roundToLong() }
                             splitParts.size >= 2 &&
@@ -936,19 +982,6 @@ fun RecordDetailSheet(
                         Text("Save changes", fontWeight = FontWeight.Bold)
                     }
                 }
-                if (!isManualAccount && onMirrorAsTransfer != null && manualAccounts.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { showMirrorPicker = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            text = "Mirror as Transfer to Manual Account",
-                            fontWeight = FontWeight.SemiBold,
-                            color = WalletEmerald,
-                        )
-                    }
-                }
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -957,7 +990,7 @@ fun RecordDetailSheet(
     transferPickerForFrom?.let { pickingFrom ->
         AccountPickerDialog(
             title = if (pickingFrom) "Transfer From" else "Transfer To",
-            accounts = allAccounts,
+            accounts = if (isManualAccount) allAccounts else allAccounts.filter { it.id != booking.accountId },
             selectedId = if (pickingFrom) transferFromId else transferToId,
             privacyMode = privacyMode,
             onDismiss = { transferPickerForFrom = null },
@@ -970,22 +1003,6 @@ fun RecordDetailSheet(
                     transferToId = acc.id
                 }
                 transferPickerForFrom = null
-            },
-        )
-    }
-
-    if (showMirrorPicker && onMirrorAsTransfer != null) {
-        AccountPickerDialog(
-            title = "Mirror as Transfer",
-            subtitle = "Marks this bank record as a neutral Transfer (excluded from Income/Expenses) and creates the opposite ${formatMoney(-booking.amountCents, booking.currency, privacyMode, showPlus = true)} entry in:",
-            accounts = manualAccounts,
-            selectedId = null,
-            privacyMode = privacyMode,
-            onDismiss = { showMirrorPicker = false },
-            onSelect = { acc ->
-                showMirrorPicker = false
-                onMirrorAsTransfer(acc.id)
-                onDismiss()
             },
         )
     }

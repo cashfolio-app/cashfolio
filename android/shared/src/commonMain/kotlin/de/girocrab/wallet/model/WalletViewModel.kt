@@ -2095,6 +2095,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         v.updateTransactionNote(booking.id, newNote)
                         if (splits.isNullOrEmpty()) {
                             v.setTransactionCategory(booking.id, newCategoryId)
+                            unlinkSyncedTransfer(v, booking.id, newCategoryId)
                         }
                     }
                     val effectiveChecked = if (!booking.checked && !newChecked) true else newChecked
@@ -2259,6 +2260,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         absAmountCents: Long,
         newDate: String,
         newLabel: String,
+        newPurpose: String,
         newNote: String,
         newTagIds: List<Long>,
         newChecked: Boolean,
@@ -2266,15 +2268,17 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         if (absAmountCents <= 0L || newFromAccountId == newToAccountId) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                var message = "Transfer updated"
                 vaultMutex.withLock {
                     val v = vault ?: return@withLock
                     val accounts = v.listAccounts()
                     val manualIds = v.listOfflineAccountIds().toSet()
                     val fromIsManual = newFromAccountId in manualIds
                     val toIsManual = newToAccountId in manualIds
-                    if (!fromIsManual && !toIsManual) {
-                        _uiState.update { it.copy(snackbarMessage = "At least one transfer account must be manual") }
-                        return@withLock
+                    if (booking.accountId !in manualIds) {
+                        // The bank decides on which side a synced record is
+                        val ownSide = if (booking.amountCents < 0L) newFromAccountId else newToAccountId
+                        require(ownSide == booking.accountId) { "The account of a bank record can't be changed" }
                     }
 
                     val fromName = accounts.firstOrNull { it.id == newFromAccountId }?.name ?: "Account"
@@ -2313,6 +2317,27 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         runCatching { v.deleteBookings(obsoleteManualIds) }
                     }
 
+                    // A bank leg is never created, only linked: the record comes from the bank sync
+                    fun linkBankLeg(accountId: Long, signedCents: Long): Long? {
+                        val known = oldIdsByAcc[accountId]
+                        val id = known ?: run {
+                            if (accountId == 0L) return null
+                            val taken = pairs.flatMap { listOf(it.aId, it.bId) }.toSet() + booking.id
+                            findTransferCounterpart(bookingsOf(v, accountId), signedCents, booking.currency, newDate, taken)?.id
+                        } ?: return null
+                        v.setTransactionCategory(id, transferCatId)
+                        // The other bank record keeps its own note, unless a manual leg mirrors it
+                        if (id == booking.id || (known != null && (fromIsManual || toIsManual))) {
+                            runCatching { v.updateTransactionNote(id, newNote) }
+                        }
+                        if (id == booking.id) {
+                            v.updateTransactionText(id, newLabel.ifBlank { booking.counterparty }, newPurpose)
+                            runCatching { v.setBookingTags(id, newTagIds) }
+                        }
+                        runCatching { v.setTransactionChecked(id, if (!booking.checked && !newChecked) true else newChecked) }
+                        return id
+                    }
+
                     val effectiveChecked = if (!booking.checked && !newChecked) true else newChecked
                     val outId: Long? = if (fromIsManual) {
                         val reuseId = oldIdsByAcc[newFromAccountId]
@@ -2332,12 +2357,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         runCatching { v.setTransactionChecked(id, effectiveChecked) }
                         id
                     } else {
-                        // Bank-synced leg if it already existed
-                        oldIdsByAcc[newFromAccountId]?.also { bankId ->
-                            runCatching { v.setTransactionCategory(bankId, transferCatId) }
-                            runCatching { v.updateTransactionNote(bankId, newNote) }
-                            runCatching { v.setTransactionChecked(bankId, effectiveChecked) }
-                        }
+                        linkBankLeg(newFromAccountId, -absAmountCents)
                     }
 
                     val inId: Long? = if (toIsManual) {
@@ -2358,65 +2378,23 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         runCatching { v.setTransactionChecked(id, effectiveChecked) }
                         id
                     } else {
-                        oldIdsByAcc[newToAccountId]?.also { bankId ->
-                            runCatching { v.setTransactionCategory(bankId, transferCatId) }
-                            runCatching { v.updateTransactionNote(bankId, newNote) }
-                            runCatching { v.setTransactionChecked(bankId, effectiveChecked) }
-                        }
+                        linkBankLeg(newToAccountId, absAmountCents)
                     }
 
                     if (outId != null && inId != null) {
                         pairs.add(TransferPair(outId, newFromAccountId, inId, newToAccountId))
+                    } else if (newFromAccountId != 0L && newToAccountId != 0L) {
+                        val missing = if (outId == null) fromName else toName
+                        message = "Marked as transfer. No clear match found in $missing"
+                    } else {
+                        message = "Marked as transfer"
                     }
                     saveTransferPairs(v, pairs)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Transfer updated") }
+                _uiState.update { it.copy(snackbarMessage = message) }
                 refreshLocked()
             } catch (e: Exception) {
                 _uiState.update { it.copy(snackbarMessage = "Could not update transfer: ${e.message}") }
-            }
-        }
-    }
-
-    fun mirrorBankBookingAsTransfer(booking: Booking, targetManualAccountId: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                var targetName = ""
-                vaultMutex.withLock {
-                    val v = vault ?: return@withLock
-                    val transferCatId = findOrCreateTransferCategoryId(v)
-                    val accounts = v.listAccounts()
-                    val fromName = accounts.firstOrNull { it.id == booking.accountId }?.name ?: booking.accountName
-                    targetName = accounts.firstOrNull { it.id == targetManualAccountId }?.name ?: "Account"
-
-                    // Mark the bank booking itself as NEUTRAL Transfer so it doesn't inflate Income/Expenses
-                    runCatching { v.setTransactionCategory(booking.id, transferCatId) }
-
-                    // Create opposite-signed leg on the manual account (also NEUTRAL Transfer)
-                    val mirroredAmount = -booking.amountCents
-                    val arrow = if (mirroredAmount >= 0L) "←" else "→"
-                    val mirrorId = v.saveManualBooking(
-                        accountId = targetManualAccountId,
-                        bookingId = null,
-                        setup = ManualBookingSetup(
-                            bookingDate = booking.bookingDate.take(10),
-                            amountCents = mirroredAmount,
-                            counterparty = "Transfer $arrow $fromName",
-                            purpose = booking.purpose.ifBlank { "Internal transfer" },
-                            categoryId = transferCatId,
-                            note = booking.note,
-                        ),
-                    )
-                    runCatching { v.setTransactionChecked(mirrorId, true) }
-
-                    val pairs = loadTransferPairs(v).toMutableList()
-                    pairs.add(TransferPair(booking.id, booking.accountId, mirrorId, targetManualAccountId))
-                    saveTransferPairs(v, pairs)
-                }
-                _uiState.update { it.copy(snackbarMessage = "Mirrored as neutral transfer to $targetName") }
-                refreshLocked()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not mirror transfer: ${e.message}") }
             }
         }
     }
@@ -2637,6 +2615,26 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         saveTransferPairs(v, newPairs)
         v.setSetting(KEY_TRANSFERS_MIGRATED, "1")
     }
+
+    /** A synced record that is no longer a transfer: unlinks it and frees the synced record on the other side. */
+    private fun unlinkSyncedTransfer(v: Vault, bookingId: Long, newCategoryId: Long?) {
+        val neutralIds = v.listCategories(null, null).filter { it.role == CategoryRole.NEUTRAL }.map { it.id }.toSet()
+        if (newCategoryId in neutralIds) return
+        val pairs = loadTransferPairs(v)
+        val pair = pairs.firstOrNull { it.aId == bookingId || it.bId == bookingId } ?: return
+        val (otherId, otherAccountId) = if (pair.aId == bookingId) pair.bId to pair.bAccountId else pair.aId to pair.aAccountId
+        if (otherAccountId in v.listOfflineAccountIds()) return
+        v.setTransactionCategory(otherId, null)
+        saveTransferPairs(v, pairs - pair)
+    }
+
+    private fun bookingsOf(v: Vault, accountId: Long): List<Booking> = v.listTransactions(
+        BookingFilter(
+            accountIds = listOf(accountId), categoryId = null, includeSubcategories = true, uncategorizedOnly = false,
+            search = null, dateFrom = null, dateTo = null, limit = 0u, offset = 0u, scope = BookingScope.ALL,
+            merchantKey = null, direction = BookingDirection.ALL, checked = null, wholeDays = false,
+        ),
+    ).transactions
 
     private fun findOrCreateTransferCategoryId(v: Vault): Long {
         val cats = v.listCategories(null, null)
@@ -4449,6 +4447,25 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     }
 
     companion object {
+        /**
+         * The record in another synced account that belongs to a transfer: same amount and
+         * currency, at most a week apart. Null if the nearest day has several, never a guess.
+         */
+        internal fun findTransferCounterpart(
+            candidates: List<Booking>,
+            signedCents: Long,
+            currency: String,
+            date: String,
+            alreadyLinked: Set<Long>,
+        ): Booking? {
+            val day = LocalDate.parse(date.take(10))
+            val byDistance = candidates
+                .filter { it.amountCents == signedCents && it.currency == currency && it.splitCount == 0u && it.id !in alreadyLinked }
+                .groupBy { abs(daysBetween(day, LocalDate.parse(it.bookingDate.take(10)))) }
+            val nearest = byDistance.keys.filter { it <= 7 }.minOrNull() ?: return null
+            return byDistance.getValue(nearest).singleOrNull()
+        }
+
         private const val KEY_ENABLE_BANKING_APP_ID = "enablebanking.application_id"
         private const val KEY_ENABLE_BANKING_PRIVATE_KEY = "enablebanking.private_key_pem"
         private const val KEY_ENABLE_BANKING_REDIRECT_URL = "enablebanking.redirect_url"

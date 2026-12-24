@@ -565,10 +565,9 @@ private fun WalletAppShell(
             onSaveFull = { amount, date, catId, cp, purpose, note, tagIds, checked, splits, splitTransfers ->
                 vm.saveRecordFull(fresh, amount, date, catId, cp, purpose, note, tagIds, checked, splits, splitTransfers)
             },
-            onSaveTransfer = { fromId, toId, absAmt, date, label, note, tagIds, checked ->
-                vm.updateTransfer(fresh, fromId, toId, absAmt, date, label, note, tagIds, checked)
+            onSaveTransfer = { fromId, toId, absAmt, date, label, purpose, note, tagIds, checked ->
+                vm.updateTransfer(fresh, fromId, toId, absAmt, date, label, purpose, note, tagIds, checked)
             },
-            onMirrorAsTransfer = { targetId -> vm.mirrorBankBookingAsTransfer(fresh, targetId) },
             onMarkRecurring = { interval -> vm.markBookingRecurring(fresh.id, interval) },
             onDuplicate = { vm.duplicateBooking(fresh) },
             onDelete = { vm.deleteBooking(fresh.id) },
