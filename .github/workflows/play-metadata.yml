@@ -8,15 +8,11 @@ on:
         type: boolean
         required: true
         default: true
-      track:
-        description: "Google Play track to associate metadata with"
-        type: choice
-        options:
-          - internal
-          - alpha
-          - beta
-          - production
-        default: internal
+      changes_not_sent_for_review:
+        description: "Save changes without auto-submitting for review (useful for draft apps)"
+        type: boolean
+        required: true
+        default: false
 
 jobs:
   sync-metadata:
@@ -25,54 +21,134 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/setup-python@v5
         with:
-          ruby-version: "3.3"
+          python-version: "3.12"
 
-      - name: Install fastlane
-        run: gem install fastlane --no-document
+      - name: Install Google Play API client
+        run: pip install --quiet google-api-python-client google-auth
 
-      - name: Write Google Play service account JSON
+      - name: Push fastlane/metadata/android to Google Play Console
         env:
           PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          if [ -z "$PLAY_JSON" ]; then
-            echo "ERROR: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is not set."
-            exit 1
-          fi
-          printf '%s' "$PLAY_JSON" > "$RUNNER_TEMP/play-service-account.json"
-
-      - name: Check whether phone screenshots exist
-        id: shots
-        run: |
-          if find fastlane/metadata/android -path "*/phoneScreenshots/*.png" -o -path "*/phoneScreenshots/*.jpg" | grep -q .; then
-            echo "has_screenshots=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_screenshots=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Push metadata & graphics to Google Play Console
-        env:
           UPLOAD_IMAGES: ${{ inputs.upload_images }}
-          HAS_SCREENSHOTS: ${{ steps.shots.outputs.has_screenshots }}
-          TRACK: ${{ inputs.track }}
+          NOT_FOR_REVIEW: ${{ inputs.changes_not_sent_for_review }}
         run: |
-          SKIP_IMAGES="true"
-          SKIP_SCREENSHOTS="true"
-          if [ "$UPLOAD_IMAGES" = "true" ]; then
-            SKIP_IMAGES="false"
-            if [ "$HAS_SCREENSHOTS" = "true" ]; then
-              SKIP_SCREENSHOTS="false"
-            fi
-          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.errors import HttpError
+          from googleapiclient.http import MediaFileUpload
 
-          fastlane supply \
-            --package_name "de.cashfolio.app" \
-            --json_key "$RUNNER_TEMP/play-service-account.json" \
-            --metadata_path "fastlane/metadata/android" \
-            --track "$TRACK" \
-            --skip_upload_apk true \
-            --skip_upload_aab true \
-            --skip_upload_changelogs true \
-            --skip_upload_images "$SKIP_IMAGES" \
-            --skip_upload_screenshots "$SKIP_SCREENSHOTS"
+          raw_json = os.environ.get("PLAY_JSON", "").strip()
+          if not raw_json:
+              sys.exit("ERROR: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is not set.")
+
+          package_name = "de.cashfolio.app"
+          metadata_root = Path("fastlane/metadata/android")
+          upload_images = os.environ.get("UPLOAD_IMAGES", "true").lower() == "true"
+          not_for_review = os.environ.get("NOT_FOR_REVIEW", "false").lower() == "true"
+
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(raw_json),
+              scopes=["https://www.googleapis.com/auth/androidpublisher"],
+          )
+          service = build("androidpublisher", "v3", credentials=creds, cache_discovery=False)
+
+          edit = service.edits().insert(body={}, packageName=package_name).execute()
+          edit_id = edit["id"]
+          print(f"Opened Play Console edit: {edit_id}")
+
+          for locale_dir in sorted(p for p in metadata_root.iterdir() if p.is_dir()):
+              locale = locale_dir.name
+              title = (locale_dir / "title.txt").read_text(encoding="utf-8").strip()
+              short_desc = (locale_dir / "short_description.txt").read_text(encoding="utf-8").strip()
+              full_desc = (locale_dir / "full_description.txt").read_text(encoding="utf-8").strip()
+
+              print(f"Updating listing [{locale}]: title={title!r} ({len(short_desc)} / {len(full_desc)} chars)")
+              service.edits().listings().update(
+                  packageName=package_name,
+                  editId=edit_id,
+                  language=locale,
+                  body={
+                      "language": locale,
+                      "title": title,
+                      "shortDescription": short_desc,
+                      "fullDescription": full_desc,
+                  },
+              ).execute()
+
+              if not upload_images:
+                  continue
+
+              img_dir = locale_dir / "images"
+              for img_type, filename in [
+                  ("icon", "icon.png"),
+                  ("featureGraphic", "featureGraphic.png"),
+              ]:
+                  path = img_dir / filename
+                  if path.is_file():
+                      print(f"  Uploading {img_type} [{locale}]: {path}")
+                      service.edits().images().deleteall(
+                          packageName=package_name,
+                          editId=edit_id,
+                          language=locale,
+                          imageType=img_type,
+                      ).execute()
+                      media = MediaFileUpload(str(path), mimetype="image/png", resumable=False)
+                      service.edits().images().upload(
+                          packageName=package_name,
+                          editId=edit_id,
+                          language=locale,
+                          imageType=img_type,
+                          media_body=media,
+                      ).execute()
+
+              shots_dir = img_dir / "phoneScreenshots"
+              if shots_dir.is_dir():
+                  shots = sorted(
+                      p for p in shots_dir.iterdir()
+                      if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg"}
+                  )
+                  if shots:
+                      print(f"  Replacing {len(shots)} phoneScreenshots [{locale}]")
+                      service.edits().images().deleteall(
+                          packageName=package_name,
+                          editId=edit_id,
+                          language=locale,
+                          imageType="phoneScreenshots",
+                      ).execute()
+                      for shot in shots:
+                          mime = "image/png" if shot.suffix.lower() == ".png" else "image/jpeg"
+                          print(f"    -> {shot.name}")
+                          media = MediaFileUpload(str(shot), mimetype=mime, resumable=False)
+                          service.edits().images().upload(
+                              packageName=package_name,
+                              editId=edit_id,
+                              language=locale,
+                              imageType="phoneScreenshots",
+                              media_body=media,
+                          ).execute()
+
+          try:
+              service.edits().commit(
+                  packageName=package_name,
+                  editId=edit_id,
+                  changesNotSentForReview=not_for_review,
+              ).execute()
+          except HttpError as e:
+              if not not_for_review and "changesNotSentForReview" in str(e):
+                  print("Retrying commit with changesNotSentForReview=True...")
+                  service.edits().commit(
+                      packageName=package_name,
+                      editId=edit_id,
+                      changesNotSentForReview=True,
+                  ).execute()
+              else:
+                  raise
+          print("Successfully synced all Play Store metadata and images!")
+          PY
