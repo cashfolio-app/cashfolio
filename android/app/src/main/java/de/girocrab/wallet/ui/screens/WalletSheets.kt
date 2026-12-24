@@ -1919,6 +1919,10 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("Backup Password (min 6 chars)") },
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
                             )
@@ -1977,6 +1981,10 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("Backup Password") },
                                 visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false,
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
                             )

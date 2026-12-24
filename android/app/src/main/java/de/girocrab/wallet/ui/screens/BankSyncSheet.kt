@@ -538,6 +538,10 @@ private fun ActiveSyncCard(
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("Online Banking PIN / Password") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                     )
@@ -1359,6 +1363,10 @@ private fun FinTsStep2Form(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("PIN (optional — saved encrypted in vault)") },
             visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+            ),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
         )
@@ -1442,6 +1450,10 @@ private fun FinTsStep2Form(
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("FinTS Product Registration ID") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                         )

@@ -1,6 +1,7 @@
 package de.girocrab.wallet.ui.screens
 
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -165,7 +166,9 @@ fun BudgetDetailContent(
     onDismiss: () -> Unit,
     initialSnapshot: BudgetAnalysisSnapshot? = null,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Overview, 1 = Records
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    val selectedTab = pagerState.currentPage
     var periodOffset by rememberSaveable(budget.id) { mutableIntStateOf(0) }
     var snapshot by remember(budget.id, initialSnapshot) { mutableStateOf(initialSnapshot) }
     var isLoading by remember(budget.id, initialSnapshot) { mutableStateOf(initialSnapshot == null) }
@@ -234,7 +237,9 @@ fun BudgetDetailContent(
                         ) {
                             Tab(
                                 selected = selectedTab == 0,
-                                onClick = { selectedTab = 0 },
+                                onClick = {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(0) }
+                                },
                                 text = {
                                     Text(
                                         text = "Overview",
@@ -245,7 +250,9 @@ fun BudgetDetailContent(
                             )
                             Tab(
                                 selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
+                                onClick = {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                                },
                                 text = {
                                     val count = snapshot?.matchingBookings?.size
                                     Text(
@@ -284,22 +291,29 @@ fun BudgetDetailContent(
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(color = WalletEmerald)
                         }
-                    } else if (selectedTab == 0) {
-                        BudgetOverviewTab(
-                            budget = budget,
-                            snapshot = current,
-                            state = state,
-                            periodOffset = periodOffset,
-                            privacyMode = state.privacyMode,
-                        )
                     } else {
-                        BudgetRecordsTab(
-                            budget = budget,
-                            snapshot = current,
-                            state = state,
-                            onBookingClick = onBookingClick,
-                            onCategoryIconClick = onCategoryIconClick,
-                        )
+                        androidx.compose.foundation.pager.HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            if (page == 0) {
+                                BudgetOverviewTab(
+                                    budget = budget,
+                                    snapshot = current,
+                                    state = state,
+                                    periodOffset = periodOffset,
+                                    privacyMode = state.privacyMode,
+                                )
+                            } else {
+                                BudgetRecordsTab(
+                                    budget = budget,
+                                    snapshot = current,
+                                    state = state,
+                                    onBookingClick = onBookingClick,
+                                    onCategoryIconClick = onCategoryIconClick,
+                                )
+                            }
+                        }
                     }
                 }
             }

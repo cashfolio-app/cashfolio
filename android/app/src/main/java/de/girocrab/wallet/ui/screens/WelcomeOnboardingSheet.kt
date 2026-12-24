@@ -255,6 +255,10 @@ fun WelcomeOnboardingDialog(
                         onValueChange = { restorePassword = it },
                         label = { Text("Backup Password") },
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
@@ -530,6 +534,10 @@ fun WalletMigrationSheet(
                             }
                         },
                         visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                         singleLine = true,
                         enabled = !isImportingApi,
                         shape = RoundedCornerShape(12.dp),
