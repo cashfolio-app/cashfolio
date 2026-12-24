@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "WalletAndroid"
 include(":app")
+include(":shared")

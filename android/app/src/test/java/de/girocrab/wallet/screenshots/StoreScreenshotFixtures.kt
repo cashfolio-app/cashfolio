@@ -1,5 +1,6 @@
 package de.girocrab.wallet.screenshots
 
+import de.girocrab.wallet.platform.minusDays
 import de.girocrab.wallet.investments.TrackedPosition
 import de.girocrab.wallet.model.BudgetAnalysisSnapshot
 import de.girocrab.wallet.model.BudgetCumulativePoint
@@ -16,23 +17,23 @@ import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletTab
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.security.WalletVaultManager
-import uniffi.girocrab_core.Account
-import uniffi.girocrab_core.AccountKind
-import uniffi.girocrab_core.Booking
-import uniffi.girocrab_core.Category
-import uniffi.girocrab_core.CategoryRole
-import uniffi.girocrab_core.CategorySource
-import uniffi.girocrab_core.DailyBalance
-import uniffi.girocrab_core.FlowKind
-import uniffi.girocrab_core.MerchantInfo
-import uniffi.girocrab_core.MerchantKind
-import uniffi.girocrab_core.PeriodCashflow
-import uniffi.girocrab_core.PlannedKind
-import uniffi.girocrab_core.PlannedPayment
-import uniffi.girocrab_core.RecurrenceInterval
-import uniffi.girocrab_core.RecurringSeries
-import uniffi.girocrab_core.RecurringSource
-import java.time.LocalDate
+import de.girocrab.wallet.core.Account
+import de.girocrab.wallet.core.AccountKind
+import de.girocrab.wallet.core.Booking
+import de.girocrab.wallet.core.Category
+import de.girocrab.wallet.core.CategoryRole
+import de.girocrab.wallet.core.CategorySource
+import de.girocrab.wallet.core.DailyBalance
+import de.girocrab.wallet.core.FlowKind
+import de.girocrab.wallet.core.MerchantInfo
+import de.girocrab.wallet.core.MerchantKind
+import de.girocrab.wallet.core.PeriodCashflow
+import de.girocrab.wallet.core.PlannedKind
+import de.girocrab.wallet.core.PlannedPayment
+import de.girocrab.wallet.core.RecurrenceInterval
+import de.girocrab.wallet.core.RecurringSeries
+import de.girocrab.wallet.core.RecurringSource
+import kotlinx.datetime.LocalDate
 import kotlin.math.roundToLong
 
 /**
@@ -56,7 +57,7 @@ object StoreScreenshotFixtures {
     private const val CAT_SUBSCRIPTIONS_ID = 108L
 
     // Fixed reference date so screenshots are 100% reproducible across runs
-    val referenceDate: LocalDate = LocalDate.of(2026, 4, 18)
+    val referenceDate: LocalDate = LocalDate(2026, 4, 18)
 
     fun buildBaseState(
         selectedTab: WalletTab = WalletTab.HOME,
