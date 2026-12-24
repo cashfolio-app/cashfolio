@@ -89,7 +89,7 @@ class StoreScreenshotsTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w430dp-h932dp-xxhdpi")
-    fun appStore() = generate(PosterFormat.IPHONE, listOf("de-DE")) { fastlane("screenshots/ios/$it") }
+    fun appStore() = generate(PosterFormat.IPHONE, listOf("en-US", "de-DE")) { fastlane("screenshots/ios/$it") }
 
     private fun generate(format: PosterFormat, languages: List<String>, folder: (String) -> File) {
         assumeTrue(
@@ -126,7 +126,7 @@ class StoreScreenshotsTest {
                 slug = "1-Dashboard",
                 style = PosterStyle.Brand,
                 headline = tr("All accounts.\nOne clear view.", "Alle Konten.\nEin klarer Blick."),
-                subtitle = tr("Bank accounts, savings, ETFs and cash, encrypted on your phone.", "Girokonto, Tagesgeld, ETFs und Bargeld, verschlüsselt auf deinem Handy."),
+                subtitle = tr("Bank accounts, savings, ETFs and cash,\nencrypted on your phone.", "Girokonto, Tagesgeld, ETFs und Bargeld,\nverschlüsselt auf deinem Handy."),
                 content = {
                     MockWalletAppShell(state = homeState) {
                         HomeScreen(
@@ -153,7 +153,7 @@ class StoreScreenshotsTest {
                 slug = "2-Statistics",
                 style = PosterStyle.Brand,
                 headline = tr("See where your\nmoney goes", "Sieh, wohin dein\nGeld geht"),
-                subtitle = tr("Spending, income and net worth at a glance.", "Ausgaben, Einnahmen und Vermögen auf einen Blick."),
+                subtitle = tr("Spending, income and net worth\nat a glance.", "Ausgaben, Einnahmen und Vermögen\nauf einen Blick."),
                 content = {
                     MockWalletAppShell(state = statsState) {
                         StatsScreen(
@@ -167,7 +167,7 @@ class StoreScreenshotsTest {
                 slug = "3-BudgetAnalysis",
                 style = PosterStyle.Paper,
                 headline = tr("Will your budget\nlast the month?", "Reicht dein Budget\nbis zum Monatsende?"),
-                subtitle = tr("See what is left and what you can spend per day.", "Sieh, was übrig ist und was du pro Tag ausgeben kannst."),
+                subtitle = tr("See what is left\nand what you can spend per day.", "Sieh, was übrig ist\nund was du pro Tag ausgeben kannst."),
                 statusBarColor = Color.White,
                 content = {
                     BudgetDetailContent(
@@ -187,7 +187,7 @@ class StoreScreenshotsTest {
                 slug = "4-Planning",
                 style = PosterStyle.Paper,
                 headline = tr("Budgets and bills\nunder control", "Budgets und Zahlungen\nim Griff"),
-                subtitle = tr("Set limits and see which payments are coming up.", "Setz dir Limits und sieh, was demnächst abgeht."),
+                subtitle = tr("Set limits and see\nwhich payments are coming up.", "Setz dir Limits und sieh,\nwas demnächst abgeht."),
                 content = {
                     MockWalletAppShell(state = planningState) {
                         PlanningScreen(
@@ -202,7 +202,7 @@ class StoreScreenshotsTest {
                 slug = "5-Portfolio",
                 style = PosterStyle.Brand,
                 headline = tr("Your ETFs and stocks\nat a glance", "Deine ETFs und Aktien\nim Blick"),
-                subtitle = tr("Value, gains and losses of your investments in euros.", "Wert, Gewinn und Verlust deiner Anlagen in Euro."),
+                subtitle = tr("Value, gains and losses\nof your investments in euros.", "Wert, Gewinn und Verlust\ndeiner Anlagen in Euro."),
                 content = {
                     MockWalletAppShell(state = portfolioState, showFab = false) {
                         HomeScreen(

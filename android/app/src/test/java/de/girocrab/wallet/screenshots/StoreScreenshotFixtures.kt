@@ -127,7 +127,8 @@ object StoreScreenshotFixtures {
         )
 
         val bookings = buildBookings()
-        val dayBalances = buildDailyBalances(days = 60, endBalanceCents = 35_555_50L)
+        val shownBalance = accounts.filter { selectedAccountIds.isEmpty() || it.id in selectedAccountIds }.sumOf { it.balanceCents }
+        val dayBalances = buildDailyBalances(days = 60, endBalanceCents = shownBalance)
 
         val spendingTotal = 1_996_50L
         val spendingByCategory = listOf(
@@ -374,7 +375,7 @@ object StoreScreenshotFixtures {
             selectedAccountIds = selectedAccountIds,
             accounts = accounts,
             manualAccountIds = setOf(ACCOUNT_CASH_ID),
-            totalBalanceCents = accounts.sumOf { it.balanceCents },
+            totalBalanceCents = shownBalance,
             primaryCurrency = "EUR",
             bookings = bookings,
             dayBalances = dayBalances,

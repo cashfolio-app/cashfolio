@@ -1,0 +1,40 @@
+CashFolio shows you where your money is and where it goes. All your accounts, budgets and investments are in one app, and your data stays encrypted on your iPhone.
+
+No sign-up. No ads. No tracking. Open source.
+
+YOUR DATA BELONGS TO YOU
+• Everything is stored on your iPhone, encrypted with AES-256
+• Lock the app with Face ID or Touch ID if you like
+• Hide all amounts with one tap
+• Backups are protected by your password
+
+BUDGETS THAT HELP
+• Weekly, monthly or yearly, for categories, accounts and labels
+• See what is left and what you can spend per day
+• Find out early whether your money will last
+
+SEE WHERE YOUR MONEY GOES
+• Spending by category, compared with the period before
+• Income and spending month by month
+• Your net worth: what you own and what you owe
+
+EASY TO KEEP UP
+• Add expenses, income and transfers in seconds
+• Split a record across several categories
+• Create your own categories and labels
+• Import CSV, CAMT and MT940 files
+
+BANK SYNC
+• Get your transactions without a detour through our servers
+• More than 2,400 German banks through FinTS
+• More banks in Europe through PSD2, with your own free Enable Banking access
+
+ETFS AND STOCKS
+• Enter or import what you buy and sell
+• Value, gains and losses of your investments in euros
+• Update prices with one tap
+
+FREE
+CashFolio is free, without subscriptions or in-app purchases.
+
+Privacy: https://github.com/cashfolio-app/cashfolio/blob/main/PRIVACY_POLICY.md

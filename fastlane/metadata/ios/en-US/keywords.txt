@@ -1,0 +1,1 @@
+finance,expense,tracker,money,spending,income,savings,bank,fints,stocks,portfolio,offline,csv

@@ -25,8 +25,8 @@ We never receive your name, email address, IP address, device identifiers, accou
 
 All financial data you create, import, or sync in CashFolio — including accounts, transactions, splits, categories, tags, budgets, recurring rules, and investment positions — is stored **exclusively on your device** inside an **AES-256 encrypted SQLCipher database**.
 
-- Your vault is unlocked only locally using your passphrase and/or Android Biometric authentication.
-- If you create backups or export files (e.g., encrypted vault files or CSV exports), those files are saved only where you explicitly choose on your device or storage provider.
+- The key to this database is created on your device and kept in the Android Keystore or the iOS Keychain. You can also lock the app with your fingerprint, face or device code.
+- If you create an encrypted backup, the file is saved only where you explicitly choose on your device or storage provider.
 
 ---
 
@@ -38,7 +38,7 @@ CashFolio operates offline by default. Network requests are made **only when you
    - When you configure a bank connection and trigger a sync, CashFolio connects directly from your device to your bank's FinTS 3.0 server or to the Enable Banking PSD2 gateway that you authorize.
    - Banking credentials, PINs/TANs, and PSD2 tokens are never sent to the CashFolio developer. Any locally retained session tokens or bank connection metadata are stored inside your encrypted on-device vault.
 2. **Investment Market Quotes (Yahoo Finance & OpenFIGI)**
-   - When you refresh ETF/stock prices or look up a security by ISIN/ticker, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol or ISIN**.
+   - When you refresh ETF/stock prices or look up a security, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol, the ISIN or the name you type in**. Exchange rates for other currencies come from Yahoo Finance or frankfurter.app, using **only the currency code and the dates**.
    - No personal identifiers, account numbers, share quantities, purchase prices, or portfolio totals are ever transmitted.
 3. **One-Time Migration from Wallet by BudgetBakers (Optional)**
    - CashFolio is an independent app and not affiliated with BudgetBakers.
@@ -50,10 +50,11 @@ CashFolio operates offline by default. Network requests are made **only when you
 
 ## 4. Device Permissions
 
-CashFolio requests only the minimum Android permissions required for its features:
+CashFolio requests only the minimum permissions required for its features:
 
 - **Internet (`INTERNET`)** — Used exclusively for the user-initiated direct connections listed in Section 3.
 - **Biometrics (`USE_BIOMETRIC`)** — Optional local biometric unlock for your encrypted vault; biometric data is handled entirely by Android and never accessed by CashFolio.
+- **Face ID (iOS)** — Optional app lock; face data is handled entirely by iOS and never accessed by CashFolio.
 
 ---
 
