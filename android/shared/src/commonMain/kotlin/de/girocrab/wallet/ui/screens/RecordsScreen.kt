@@ -63,6 +63,7 @@ import de.girocrab.wallet.model.ActiveFilter
 import de.girocrab.wallet.model.FilterTemplate
 import de.girocrab.wallet.model.SplitTransferLink
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.theme.WalletAmber
@@ -121,10 +122,10 @@ fun RecordsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = { selectedIds = emptySet() }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Cancel selection")
+                            Icon(Icons.Rounded.Close, contentDescription = tr("Cancel selection", "Auswahl aufheben"))
                         }
                         Text(
-                            text = "${selectedIds.size} selected",
+                            text = tr("${selectedIds.size} selected", "${selectedIds.size} ausgewählt"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
@@ -135,12 +136,12 @@ fun RecordsScreen(
                                 selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
                             },
                         ) {
-                            Icon(Icons.Rounded.DoneAll, contentDescription = "Select all")
+                            Icon(Icons.Rounded.DoneAll, contentDescription = tr("Select all", "Alle auswählen"))
                         }
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
-                                contentDescription = "Delete selected",
+                                contentDescription = tr("Delete selected", "Auswahl löschen"),
                                 tint = WalletExpenseRed,
                             )
                         }
@@ -151,12 +152,12 @@ fun RecordsScreen(
                     value = state.searchQuery,
                     onValueChange = onSearchChange,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search payee, category, note...") },
+                    placeholder = { Text(tr("Search payee, category, note...", "Name, Kategorie, Notiz suchen …")) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                Icon(Icons.Rounded.Close, contentDescription = tr("Clear search", "Suche leeren"))
                             }
                         }
                     },
@@ -180,14 +181,14 @@ fun RecordsScreen(
                 ) {
                     val count = state.bookings.size
                     Text(
-                        text = if (count == 1) "1 record" else "$count records",
+                        text = if (count == 1) tr("1 record", "1 Buchung") else tr("$count records", "$count Buchungen"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     // Amounts in different currencies cannot be added up
                     state.bookings.map { it.currency }.distinct().singleOrNull()?.let { currency ->
                         Text(
-                            text = "Total " + formatMoney(state.bookings.sumOf { it.amountCents }, currency, state.privacyMode, showPlus = true),
+                            text = tr("Total ", "Gesamt ") + formatMoney(state.bookings.sumOf { it.amountCents }, currency, state.privacyMode, showPlus = true),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                         )
@@ -216,7 +217,7 @@ fun RecordsScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "${state.possibleDuplicates.size} ${if (state.possibleDuplicates.size == 1) "record" else "records"} may be there twice. Tap to check.",
+                            text = tr("${state.possibleDuplicates.size} ${if (state.possibleDuplicates.size == 1) "record" else "records"} may be there twice. Tap to check.", "${state.possibleDuplicates.size} ${if (state.possibleDuplicates.size == 1) "Buchung ist" else "Buchungen sind"} vielleicht doppelt. Zum Prüfen antippen."),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
@@ -236,13 +237,13 @@ fun RecordsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "No matching records",
+                        text = tr("No matching records", "Keine passenden Buchungen"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Try another period or fewer filters.",
+                        text = tr("Try another period or fewer filters.", "Versuch es mit einem anderen Zeitraum oder weniger Filtern."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -338,15 +339,15 @@ fun RecordsScreen(
             onDismissRequest = { confirmDelete = false },
             title = {
                 Text(
-                    text = if (count == 1) "Delete record?" else "Delete $count records?",
+                    text = if (count == 1) tr("Delete record?", "Buchung löschen?") else tr("Delete $count records?", "$count Buchungen löschen?"),
                     fontWeight = FontWeight.Bold,
                 )
             },
             text = {
-                Text("This permanently removes the selected ${if (count == 1) "record" else "$count records"} from CashFolio.")
+                Text(tr("This permanently removes the selected ${if (count == 1) "record" else "$count records"} from CashFolio.", "${if (count == 1) "Die ausgewählte Buchung wird" else "Die $count ausgewählten Buchungen werden"} endgültig gelöscht."))
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
             confirmButton = {
                 Button(
@@ -358,7 +359,7 @@ fun RecordsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold)
+                    Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold)
                 }
             },
         )
@@ -430,7 +431,7 @@ private fun SwipeableRecordRow(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (willConfirm) "Confirm" else "Mark as new",
+                        text = if (willConfirm) tr("Confirm", "Geprüft") else tr("Mark as new", "Als neu markieren"),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,

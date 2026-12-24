@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import de.girocrab.wallet.platform.SystemBackHandler
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 
 /**
@@ -27,8 +28,8 @@ fun DiscardChanges(changed: Boolean, asking: Boolean, onAsk: (Boolean) -> Unit, 
     if (!asking) return
     AlertDialog(
         onDismissRequest = { onAsk(false) },
-        title = { Text("Discard your changes?") },
-        confirmButton = { TextButton(onClick = onDiscard) { Text("Discard", color = WalletExpenseRed) } },
-        dismissButton = { TextButton(onClick = { onAsk(false) }) { Text("Keep editing") } },
+        title = { Text(tr("Discard your changes?", "Änderungen verwerfen?")) },
+        confirmButton = { TextButton(onClick = onDiscard) { Text(tr("Discard", "Verwerfen"), color = WalletExpenseRed) } },
+        dismissButton = { TextButton(onClick = { onAsk(false) }) { Text(tr("Keep editing", "Weiter bearbeiten")) } },
     )
 }

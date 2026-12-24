@@ -1,6 +1,7 @@
 package de.girocrab.wallet
 
 import de.girocrab.wallet.platform.topmost
+import de.girocrab.wallet.platform.tr
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.CoreGraphics.CGRectZero
 import platform.Foundation.NSURL
@@ -47,7 +48,7 @@ internal class BankPage(private val callbackUrls: CallbackUrls) {
 
         val page = UIViewController()
         page.view = web
-        page.navigationItem.title = "Bank login"
+        page.navigationItem.title = tr("Bank login", "Anmeldung bei der Bank")
         page.navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem = UIBarButtonSystemItem.UIBarButtonSystemItemCancel,
             primaryAction = UIAction.actionWithHandler { close() },

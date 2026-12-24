@@ -44,6 +44,8 @@ targets:
       path: CashFolio/Info.plist
       properties:
         CFBundleDisplayName: CashFolio
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, de]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

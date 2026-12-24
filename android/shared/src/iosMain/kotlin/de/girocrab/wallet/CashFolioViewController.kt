@@ -6,6 +6,7 @@ import de.girocrab.wallet.core.CoreTransport
 import de.girocrab.wallet.platform.AppForeground
 import de.girocrab.wallet.platform.LocalBankPageOpener
 import de.girocrab.wallet.platform.iosPlatform
+import de.girocrab.wallet.platform.tr
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
@@ -65,7 +66,7 @@ private fun authenticate(onSuccess: () -> Unit) {
         onSuccess()
         return
     }
-    context.evaluatePolicy(LAPolicyDeviceOwnerAuthentication, localizedReason = "Unlock your encrypted finances") { ok, _ ->
+    context.evaluatePolicy(LAPolicyDeviceOwnerAuthentication, localizedReason = tr("Unlock your encrypted finances", "CashFolio entsperren")) { ok, _ ->
         if (ok) dispatch_async(dispatch_get_main_queue()) { onSuccess() }
     }
 }

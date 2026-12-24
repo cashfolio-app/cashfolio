@@ -4,6 +4,7 @@ import de.girocrab.wallet.core.Challenge
 import de.girocrab.wallet.core.CoreException
 import de.girocrab.wallet.core.Psd2Bank
 import de.girocrab.wallet.core.SyncSummary
+import de.girocrab.wallet.platform.tr
 
 /**
  * Interactive state machine for running a [de.girocrab.wallet.core.SyncSession] in GiroWallet.
@@ -65,34 +66,34 @@ data class Psd2UiState(
 )
 
 /**
- * Converts a [SyncSummary] into a concise, human-readable English description.
+ * Converts a [SyncSummary] into a concise, readable description.
  */
 fun SyncSummary.toReadableSummary(): String {
     val parts = buildList {
         if (accountsUpdated > 0u) {
             val n = accountsUpdated.toInt()
-            add("$n ${if (n == 1) "account" else "accounts"} updated")
+            add(tr("$n ${if (n == 1) "account" else "accounts"} updated", "$n ${if (n == 1) "Konto" else "Konten"} aktualisiert"))
         }
         if (transactionsImported > 0u) {
             val n = transactionsImported.toInt()
-            add("$n new ${if (n == 1) "booking" else "bookings"}")
+            add(tr("$n new ${if (n == 1) "booking" else "bookings"}", "$n ${if (n == 1) "neue Buchung" else "neue Buchungen"}"))
         }
         if (transactionsCategorized > 0u) {
-            add("${transactionsCategorized.toInt()} categorized")
+            add(tr("${transactionsCategorized.toInt()} categorized", "${transactionsCategorized.toInt()} mit Kategorie"))
         }
         if (documentsImported > 0u) {
             val n = documentsImported.toInt()
-            add("$n ${if (n == 1) "document" else "documents"}")
+            add(tr("$n ${if (n == 1) "document" else "documents"}", "$n ${if (n == 1) "Dokument" else "Dokumente"}"))
         }
         if (holdings > 0u) {
-            add("${holdings.toInt()} holdings")
+            add(tr("${holdings.toInt()} holdings", "${holdings.toInt()} Anlagen"))
         }
         if (newAccounts.isNotEmpty()) {
-            add("new accounts: ${newAccounts.joinToString(", ")}")
+            add(tr("new accounts: ${newAccounts.joinToString(", ")}", "neue Konten: ${newAccounts.joinToString(", ")}"))
         }
     }
     return if (parts.isEmpty()) {
-        "Up to date — no new bookings"
+        tr("Up to date — no new bookings", "Alles aktuell, keine neuen Buchungen")
     } else {
         parts.joinToString(" · ")
     }
@@ -102,21 +103,21 @@ fun SyncSummary.toReadableSummary(): String {
  * Formats UniFFI [CoreException] and general exceptions into clear user-facing messages.
  */
 fun formatCoreError(t: Throwable): String = when (t) {
-    is CoreException.Authentication -> t.detail.ifBlank { "Authentication failed. Please check your login and PIN." }
+    is CoreException.Authentication -> t.detail.ifBlank { tr("Authentication failed. Please check your login and PIN.", "Anmeldung fehlgeschlagen. Prüf deinen Anmeldenamen und deine PIN.") }
     is CoreException.Bank -> buildString {
         if (t.code.isNotBlank()) append("[${t.code}] ")
-        append(t.detail.ifBlank { "Bank rejected the request." })
+        append(t.detail.ifBlank { tr("Bank rejected the request.", "Die Bank hat die Anfrage abgelehnt.") })
     }
-    is CoreException.Network -> "Network error: ${t.detail.ifBlank { "Could not reach bank server." }}"
-    is CoreException.InvalidInput -> t.detail.ifBlank { "Invalid input." }
-    is CoreException.MissingSetting -> "Missing configuration: ${t.key}"
-    is CoreException.Protocol -> "Protocol error: ${t.detail}"
-    is CoreException.BrowserLoginRequired -> t.detail.ifBlank { "Browser login is required for this bank." }
-    is CoreException.BankingBlocked -> t.detail.ifBlank { "Banking access is currently disabled for this build." }
-    is CoreException.Database -> "Vault error: ${t.detail}"
-    is CoreException.NotFound -> "Not found: ${t.what}"
-    is CoreException.SessionClosed -> "Bank session was closed."
-    else -> t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: "Unknown error"
+    is CoreException.Network -> tr("Network error: ${t.detail.ifBlank { "Could not reach bank server." }}", "Netzwerkfehler: ${t.detail.ifBlank { "Der Server der Bank ist nicht erreichbar." }}")
+    is CoreException.InvalidInput -> t.detail.ifBlank { tr("Invalid input.", "Ungültige Eingabe.") }
+    is CoreException.MissingSetting -> tr("Missing configuration: ${t.key}", "Einstellung fehlt: ${t.key}")
+    is CoreException.Protocol -> tr("Protocol error: ${t.detail}", "Die Bank hat unerwartet geantwortet: ${t.detail}")
+    is CoreException.BrowserLoginRequired -> t.detail.ifBlank { tr("Browser login is required for this bank.", "Bei dieser Bank musst du dich im Browser anmelden.") }
+    is CoreException.BankingBlocked -> t.detail.ifBlank { tr("Banking access is currently disabled for this build.", "Der Bankabruf ist in dieser Version nicht verfügbar.") }
+    is CoreException.Database -> tr("Vault error: ${t.detail}", "Fehler beim Speichern deiner Daten: ${t.detail}")
+    is CoreException.NotFound -> tr("Not found: ${t.what}", "Nicht gefunden: ${t.what}")
+    is CoreException.SessionClosed -> tr("Bank session was closed.", "Die Verbindung zur Bank wurde beendet.")
+    else -> t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: tr("Unknown error", "Unbekannter Fehler")
 }
 
 /**
@@ -134,5 +135,6 @@ fun isPinRequiredError(t: Throwable): Boolean {
         text.contains("passwort") ||
         text.contains("password") ||
         text.contains("secret") ||
-        text.contains("zugangsdaten")
+        text.contains("zugangsdaten") ||
+        text.contains("credentials")
 }

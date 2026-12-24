@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import de.girocrab.wallet.platform.DebugLog
 import de.girocrab.wallet.platform.androidPlatform
+import de.girocrab.wallet.platform.tr
 
 class MainActivity : FragmentActivity(), AppHost {
 
@@ -73,8 +74,8 @@ class MainActivity : FragmentActivity(), AppHost {
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock CashFolio")
-            .setSubtitle("Authenticate to access your local encrypted vault")
+            .setTitle(tr("Unlock CashFolio", "CashFolio entsperren"))
+            .setSubtitle(tr("Authenticate to access your local encrypted vault", "Bestätige, dass du es bist"))
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info)

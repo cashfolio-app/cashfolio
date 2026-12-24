@@ -62,16 +62,32 @@ private val PhoneBezelOuter = Color(0xFF13181C)
 private val PhoneBezelRim = Color(0xFF2D373E)
 private val PhoneButtonColor = Color(0xFF1E262C)
 
-/**
- * Store screenshot poster designed for a 360dp x 640dp canvas (1080x1920 px at xxhdpi / 3x).
- * Modeled after clean editorial Play Store / F-Droid posters with a crisp Android phone bezel
- * and live rendered CashFolio Compose screens.
- */
+/** Sizes of a store picture: 1080x1920 px for Google Play, 1290x2796 px for the App Store (3 px per dp). */
+enum class PosterFormat(
+    val width: Int,
+    val height: Int,
+    val phoneWidth: Int,
+    val phoneHeight: Int,
+    val bezel: Int,
+    val corner: Int,
+    /** Width of the real phone, which the screen is scaled down from. */
+    val screenWidth: Int,
+    val headlineSize: Int,
+    val subtitleSize: Float,
+    val top: Int,
+    val gap: Int,
+) {
+    ANDROID(360, 640, 248, 492, 6, 32, 392, 26, 12.5f, 20, 14),
+    IPHONE(430, 932, 332, 713, 7, 54, 393, 33, 16.5f, 44, 26),
+}
+
+/** A headline above a phone that shows a real screen of the app. */
 @Composable
 fun StorePoster(
     headline: String,
     subtitle: String,
     style: PosterStyle,
+    format: PosterFormat = PosterFormat.ANDROID,
     statusBarColor: Color = Color(0xFFF3F6F9),
     statusBarTime: String = "9:41",
     screen: @Composable () -> Unit,
@@ -82,14 +98,14 @@ fun StorePoster(
 
     Box(
         modifier = Modifier
-            .size(width = 360.dp, height = 640.dp)
+            .size(width = format.width.dp, height = format.height.dp)
             .testTag("poster_root")
             .background(
                 brush = if (onBrand) {
                     Brush.linearGradient(
                         colors = listOf(BrandTop, BrandMid, BrandBottom),
                         start = Offset(0f, 0f),
-                        end = Offset(1080f, 1920f),
+                        end = Offset(format.width * 3f, format.height * 3f),
                     )
                 } else {
                     Brush.verticalGradient(
@@ -104,7 +120,7 @@ fun StorePoster(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 20.dp, bottom = 14.dp),
+                .padding(top = format.top.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Editorial headline & subtitle
@@ -117,8 +133,8 @@ fun StorePoster(
                 Text(
                     text = headline,
                     color = headlineColor,
-                    fontSize = 26.sp,
-                    lineHeight = 29.sp,
+                    fontSize = format.headlineSize.sp,
+                    lineHeight = (format.headlineSize * 1.12f).sp,
                     letterSpacing = (-0.5).sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center,
@@ -127,18 +143,18 @@ fun StorePoster(
                 Text(
                     text = subtitle,
                     color = subtitleColor,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.5.sp,
+                    fontSize = format.subtitleSize.sp,
+                    lineHeight = (format.subtitleSize * 1.32f).sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 304.dp),
+                    modifier = Modifier.widthIn(max = (format.width * 0.845f).dp),
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(format.gap.dp))
 
-            // Full Android phone shell (rounded corners & side buttons visible)
-            AndroidPhoneShell(
+            PhoneShell(
+                format = format,
                 onBrand = onBrand,
                 statusBarColor = statusBarColor,
                 statusBarTime = statusBarTime,
@@ -206,22 +222,22 @@ private fun PosterBackdrop(onBrand: Boolean) {
 }
 
 @Composable
-private fun AndroidPhoneShell(
+private fun PhoneShell(
+    format: PosterFormat,
     onBrand: Boolean,
     statusBarColor: Color,
     statusBarTime: String,
     screen: @Composable () -> Unit,
 ) {
-    val shellWidth = 248.dp
-    val shellHeight = 492.dp
-    val bezelThickness = 6.dp
-    val innerWidth = shellWidth - bezelThickness * 2 // 236dp
-    val outerCorner = 32.dp
-    val innerCorner = outerCorner - bezelThickness // strictly concentric 26dp
+    val shellWidth = format.phoneWidth.dp
+    val shellHeight = format.phoneHeight.dp
+    val bezelThickness = format.bezel.dp
+    val innerWidth = shellWidth - bezelThickness * 2
+    val outerCorner = format.corner.dp
+    val innerCorner = outerCorner - bezelThickness
 
-    // Target realistic Android phone width (392dp Pixel logical width) scaled cleanly via LocalDensity
-    val targetLogicalWidthDp = 392f
-    val scaleFactor = innerWidth.value / targetLogicalWidthDp
+    val scaleFactor = innerWidth.value / format.screenWidth
+    val iphone = format == PosterFormat.IPHONE
 
     Box(
         modifier = Modifier
@@ -287,7 +303,8 @@ private fun AndroidPhoneShell(
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                AndroidStatusBar(
+                                StatusBar(
+                                    iphone = iphone,
                                     time = statusBarTime,
                                     backgroundColor = statusBarColor,
                                 )
@@ -298,14 +315,15 @@ private fun AndroidPhoneShell(
                                 ) {
                                     screen()
                                 }
+                                if (iphone) Box(Modifier.fillMaxWidth().height(28.dp).background(MaterialTheme.colorScheme.surface))
                             }
 
-                            // Bottom Android gesture navigation pill
+                            // The bar for the home gesture
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 7.dp)
-                                    .width(112.dp)
+                                    .width(if (iphone) 139.dp else 112.dp)
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(Color(0xFF1A1F24).copy(alpha = 0.65f)),
@@ -319,7 +337,8 @@ private fun AndroidPhoneShell(
 }
 
 @Composable
-private fun AndroidStatusBar(
+private fun StatusBar(
+    iphone: Boolean,
     time: String,
     backgroundColor: Color,
 ) {
@@ -327,15 +346,15 @@ private fun AndroidStatusBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(if (iphone) 56.dp else 32.dp)
             .background(backgroundColor)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = if (iphone) 36.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Centered punch-hole camera
+        // The camera: a hole on Android, the black pill on an iPhone
         Box(
             modifier = Modifier
-                .size(13.dp)
+                .then(if (iphone) Modifier.offset(y = 2.dp).size(width = 122.dp, height = 35.dp) else Modifier.size(13.dp))
                 .clip(CircleShape)
                 .background(Color(0xFF0A0D10))
                 .border(1.dp, Color(0xFF232A30), CircleShape),
@@ -349,7 +368,7 @@ private fun AndroidStatusBar(
             Text(
                 text = time,
                 color = ink,
-                fontSize = 14.sp,
+                fontSize = if (iphone) 17.sp else 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.2.sp,
             )

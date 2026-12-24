@@ -14,49 +14,60 @@ import de.girocrab.wallet.core.Tag
 import de.girocrab.wallet.core.TransactionSplit
 import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.TrackedPosition
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.security.WalletVaultManager
 import de.girocrab.wallet.sync.BankSyncState
 import de.girocrab.wallet.sync.Psd2UiState
 import kotlinx.datetime.Month
 
-enum class WalletTab(val label: String) {
-    HOME("Home"),
-    RECORDS("Records"),
-    PLANNING("Planning"),
-    STATS("Stats"),
+enum class WalletTab(private val en: String, private val de: String) {
+    HOME("Home", "Start"),
+    RECORDS("Records", "Buchungen"),
+    PLANNING("Planning", "Planung"),
+    STATS("Stats", "Statistik");
+
+    val label: String get() = tr(en, de)
 }
 
-enum class StatsTab(val label: String) {
-    SPENDING("Spending"),
-    IN_AND_OUT("In & out"),
-    NET_WORTH("Net worth"),
+enum class StatsTab(private val en: String, private val de: String) {
+    SPENDING("Spending", "Ausgaben"),
+    IN_AND_OUT("In & out", "Ein & aus"),
+    NET_WORTH("Net worth", "Vermögen");
+
+    val label: String get() = tr(en, de)
 }
 
-enum class RecordType(val label: String) {
-    EXPENSE("Expense"),
-    INCOME("Income"),
-    TRANSFER("Transfer"),
+enum class RecordType(private val en: String, private val de: String) {
+    EXPENSE("Expense", "Ausgabe"),
+    INCOME("Income", "Einnahme"),
+    TRANSFER("Transfer", "Umbuchung");
+
+    val label: String get() = tr(en, de)
 }
 
-enum class TimeRange(val label: String) {
+enum class TimeRange(private val en: String, private val de: String) {
     // Up to today
-    DAYS_7("Last 7 days"),
-    DAYS_30("Last 30 days"),
-    WEEKS_12("Last 12 weeks"),
-    MONTHS_6("Last 6 months"),
-    YEAR_1("Last 12 months"),
+    DAYS_7("Last 7 days", "Letzte 7 Tage"),
+    DAYS_30("Last 30 days", "Letzte 30 Tage"),
+    WEEKS_12("Last 12 weeks", "Letzte 12 Wochen"),
+    MONTHS_6("Last 6 months", "Letzte 6 Monate"),
+    YEAR_1("Last 12 months", "Letzte 12 Monate"),
     // Can be stepped back and forth
-    TODAY("Day"),
-    THIS_WEEK("Week"),
-    THIS_MONTH("Month"),
-    THIS_YEAR("Year"),
-    CUSTOM("Choose dates…"),
+    TODAY("Day", "Tag"),
+    THIS_WEEK("Week", "Woche"),
+    THIS_MONTH("Month", "Monat"),
+    THIS_YEAR("Year", "Jahr"),
+    CUSTOM("Choose dates…", "Zeitraum wählen …");
+
+    val label: String get() = tr(en, de)
 }
 
-enum class RecordFilterDirection(val label: String) {
-    ALL("All"),
-    EXPENSE("Expenses"),
-    INCOME("Income"),
+enum class RecordFilterDirection(private val en: String, private val de: String) {
+    ALL("All", "Alle"),
+    EXPENSE("Expenses", "Ausgaben"),
+    INCOME("Income", "Einnahmen");
+
+    val label: String get() = tr(en, de)
 }
 
 data class CategorySpending(
@@ -76,10 +87,12 @@ data class SpendingNatureSummary(
     val totalCents: Long get() = needsCents + wantsCents + savingsCents
 }
 
-enum class ComparisonMetric(val label: String) {
-    CASH_FLOW("Left over"),
-    EXPENSES("Out"),
-    INCOME("In"),
+enum class ComparisonMetric(private val en: String, private val de: String) {
+    CASH_FLOW("Left over", "Übrig"),
+    EXPENSES("Out", "Ausgaben"),
+    INCOME("In", "Einnahmen");
+
+    val label: String get() = tr(en, de)
 }
 
 data class ComparisonMetricSeries(
@@ -128,10 +141,12 @@ data class SplitTransferLink(
     val targetAccountId: Long,
 )
 
-enum class BudgetPeriod(val label: String) {
-    MONTHLY("Monthly"),
-    WEEKLY("Weekly"),
-    YEARLY("Yearly"),
+enum class BudgetPeriod(private val en: String, private val de: String) {
+    MONTHLY("Monthly", "Monatlich"),
+    WEEKLY("Weekly", "Wöchentlich"),
+    YEARLY("Yearly", "Jährlich");
+
+    val label: String get() = tr(en, de)
 }
 
 data class WalletBudgetStatus(
@@ -174,26 +189,26 @@ fun WalletUiState.activeFilters(forRecords: Boolean): List<ActiveFilter> {
         if (ids.size > 3) {
             listOf(ActiveFilter("${ids.size} $many") { it.without(ids) })
         } else {
-            ids.map { id -> ActiveFilter(name(id) ?: "Deleted entry") { it.without(setOf(id)) } }
+            ids.map { id -> ActiveFilter(name(id) ?: tr("Deleted entry", "Gelöschter Eintrag")) { it.without(setOf(id)) } }
         }
 
-    val category = { id: Long -> categories.firstOrNull { it.id == id }?.let { it.editName.ifBlank { it.name } } }
+    val category = { id: Long -> categories.firstOrNull { it.id == id }?.label }
     val tag = { id: Long -> (tags + archivedTags).firstOrNull { it.id == id }?.name }
     return buildList {
         addAll(
-            named(selectedAccountIds, "accounts", { id -> (accounts + archivedAccounts).firstOrNull { it.id == id }?.name }) {
+            named(selectedAccountIds, tr("accounts", "Konten"), { id -> (accounts + archivedAccounts).firstOrNull { it.id == id }?.name }) {
                 copy(selectedAccountIds = selectedAccountIds - it)
             },
         )
-        addAll(named(filterIncludeCategoryIds, "categories", category) { copy(filterIncludeCategoryIds = filterIncludeCategoryIds - it) })
+        addAll(named(filterIncludeCategoryIds, tr("categories", "Kategorien"), category) { copy(filterIncludeCategoryIds = filterIncludeCategoryIds - it) })
         addAll(
-            named(filterExcludeCategoryIds, "categories left out", { id -> category(id)?.let { "Not $it" } }) {
+            named(filterExcludeCategoryIds, tr("categories left out", "Kategorien ausgeschlossen"), { id -> category(id)?.let { tr("Not $it", "Ohne $it") } }) {
                 copy(filterExcludeCategoryIds = filterExcludeCategoryIds - it)
             },
         )
-        addAll(named(filterIncludeTagIds, "labels", tag) { copy(filterIncludeTagIds = filterIncludeTagIds - it) })
+        addAll(named(filterIncludeTagIds, tr("labels", "Labels"), tag) { copy(filterIncludeTagIds = filterIncludeTagIds - it) })
         addAll(
-            named(filterExcludeTagIds, "labels left out", { id -> tag(id)?.let { "Not $it" } }) {
+            named(filterExcludeTagIds, tr("labels left out", "Labels ausgeschlossen"), { id -> tag(id)?.let { tr("Not $it", "Ohne $it") } }) {
                 copy(filterExcludeTagIds = filterExcludeTagIds - it)
             },
         )
@@ -201,7 +216,7 @@ fun WalletUiState.activeFilters(forRecords: Boolean): List<ActiveFilter> {
             add(ActiveFilter(recordDirection.label) { it.copy(recordDirection = RecordFilterDirection.ALL) })
         }
         if (forRecords && filterChecked != null) {
-            add(ActiveFilter(if (filterChecked) "Confirmed" else "New") { it.copy(filterChecked = null) })
+            add(ActiveFilter(if (filterChecked) tr("Confirmed", "Geprüft") else tr("New", "Neu")) { it.copy(filterChecked = null) })
         }
     }
 }
@@ -299,7 +314,7 @@ data class WalletUiState(
     val customDateFrom: String? = null,
     val customDateTo: String? = null,
     val monthStartDay: Int = 25,
-    val activePeriodLabel: String = "Month",
+    val activePeriodLabel: String = tr("Month", "Monat"),
     val selectedAccountIds: Set<Long> = emptySet(), // empty = All accounts
     val filterChecked: Boolean? = null, // null = All, true = Confirmed, false = Unconfirmed
 

@@ -72,11 +72,13 @@ import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.SecuritySearchHit
 import de.girocrab.wallet.investments.TrackedPosition
 import de.girocrab.wallet.platform.SystemBackHandler
-import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.formatNumber
+import de.girocrab.wallet.platform.formatShares
 import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.platform.toCentsOrNull
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.utcMillisToDate
 import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.Switch
@@ -106,8 +108,8 @@ fun PortfolioOverviewCard(
     val gainPct = if (totalCost > 0L) (totalGain.toDouble() / totalCost.toDouble()) * 100.0 else 0.0
 
     WalletDashboardCard(
-        title = "Investments",
-        subtitle = "Including ${formatMoney(availableCashCents, currency, privacyMode)} cash",
+        title = tr("Investments", "Geldanlagen"),
+        subtitle = tr("Including ${formatMoney(availableCashCents, currency, privacyMode)} cash", "Davon ${formatMoney(availableCashCents, currency, privacyMode)} Guthaben"),
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
@@ -118,18 +120,18 @@ fun PortfolioOverviewCard(
                     if (isRefreshing) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WalletEmerald)
                     } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh live prices", tint = WalletEmerald, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Refresh, contentDescription = tr("Refresh live prices", "Kurse aktualisieren"), tint = WalletEmerald, modifier = Modifier.size(20.dp))
                     }
                 }
                 TextButton(onClick = onManagePositions) {
-                    Text(if (positions.isEmpty()) "Add" else "Manage")
+                    Text(if (positions.isEmpty()) tr("Add", "Hinzufügen") else tr("Manage", "Verwalten"))
                 }
             }
         },
     ) {
         if (positions.isEmpty()) {
             Text(
-                text = "Add your ETFs and stocks to see what they are worth today.",
+                text = tr("Add your ETFs and stocks to see what they are worth today.", "Trag deine ETFs und Aktien ein und sieh, was sie heute wert sind."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -151,7 +153,7 @@ fun PortfolioOverviewCard(
                         color = (if (pos) WalletIncomeGreen else WalletExpenseRed).copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = "${formatMoney(totalGain, currency, privacyMode, showPlus = true)} (${formatDecimal(gainPct, 1, plus = true) + "%"})",
+                            text = "${formatMoney(totalGain, currency, privacyMode, showPlus = true)} (${formatNumber(gainPct, 1, plus = true)}${tr("%", " %")})",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (pos) WalletIncomeGreen else WalletExpenseRed,
@@ -188,7 +190,7 @@ fun PortfolioOverviewCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${p.symbol} · ${formatDecimal(p.shares, 2)} × ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
+                            text = "${p.symbol} · ${formatNumber(p.shares, 2)} × ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
                                 if (p.currency != currency) " (${formatMoney(p.lastPriceEurCents, currency, privacyMode)})" else "",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -205,7 +207,7 @@ fun PortfolioOverviewCard(
                         if (p.costBasisCents > 0L) {
                             val up = p.gainLossCents >= 0L
                             Text(
-                                text = formatDecimal(p.gainLossPercent, 1, plus = true) + "%",
+                                text = formatNumber(p.gainLossPercent, 1, plus = true) + tr("%", " %"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (up) WalletIncomeGreen else WalletExpenseRed,
@@ -270,11 +272,11 @@ fun PortfolioSheet(
     val csvPicker = rememberFilePicker { picked ->
         val text = picked.getOrNull()?.bytes?.decodeToString()
         if (text.isNullOrBlank()) {
-            csvStatusMsg = "Could not read CSV file"
+            csvStatusMsg = tr("Could not read CSV file", "CSV-Datei konnte nicht gelesen werden")
         } else {
             val parsed = PortfolioTracker.parsePortfolioTradesCsv(text)
             if (parsed.isEmpty()) {
-                csvStatusMsg = "No valid trades found. Columns: date,type,isin,symbol,name,shares,price_eur,fees_eur"
+                csvStatusMsg = tr("No valid trades found. Columns: date,type,isin,symbol,name,shares,price_eur,fees_eur", "Keine gültigen Käufe oder Verkäufe gefunden. Nötige Spalten: date,type,isin,symbol,name,shares,price_eur,fees_eur")
             } else {
                 pendingCsvText = text
                 pendingCsvPreviewCount = parsed.size
@@ -324,7 +326,7 @@ fun PortfolioSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "ETFs and stocks",
+                        text = tr("ETFs and stocks", "ETFs und Aktien"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -337,7 +339,7 @@ fun PortfolioSheet(
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(4.dp))
-                        Text("Update prices")
+                        Text(tr("Update prices", "Kurse aktualisieren"))
                     }
                 }
             }
@@ -354,7 +356,7 @@ fun PortfolioSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Cash · tap to change", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Cash · tap to change", "Guthaben · ändern"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             text = formatMoney(availableCashCents, account.currency, privacyMode),
                             style = MaterialTheme.typography.titleMedium,
@@ -369,7 +371,7 @@ fun PortfolioSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Invested", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr("Invested", "Investiert"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             text = formatMoney(holdingsValue, account.currency, privacyMode),
                             style = MaterialTheme.typography.titleMedium,
@@ -379,10 +381,10 @@ fun PortfolioSheet(
                 }
             }
 
-            Text("Your investments", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Your investments", "Deine Anlagen"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (positions.isEmpty()) {
                 Text(
-                    text = "None yet. Search below to add the first one.",
+                    text = tr("None yet. Search below to add the first one.", "Noch keine. Such unten nach deiner ersten."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -412,7 +414,7 @@ fun PortfolioSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        text = "${p.symbol} · ${formatDecimal(p.shares, 4).trimEnd('0').trimEnd('.')} × ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
+                                        text = "${p.symbol} · ${formatShares(p.shares)} × ${formatMoney(p.lastPriceCents, p.currency, privacyMode)}" +
                                             if (p.currency != account.currency) " (≈ ${formatMoney(p.lastPriceEurCents, account.currency, privacyMode)})" else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -420,7 +422,7 @@ fun PortfolioSheet(
                                     if (p.costBasisCents > 0L) {
                                         val up = p.gainLossCents >= 0L
                                         Text(
-                                            text = "${formatMoney(p.gainLossCents, account.currency, privacyMode, showPlus = true)} (${formatDecimal(p.gainLossPercent, 1, plus = true) + "%"})",
+                                            text = "${formatMoney(p.gainLossCents, account.currency, privacyMode, showPlus = true)} (${formatNumber(p.gainLossPercent, 1, plus = true)}${tr("%", " %")})",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (up) WalletIncomeGreen else WalletExpenseRed,
@@ -428,9 +430,9 @@ fun PortfolioSheet(
                                     }
                                     Text(
                                         text = if (posTrades.isNotEmpty()) {
-                                            "${posTrades.size} trade${if (posTrades.size == 1) "" else "s"} · ${if (showTrades) "tap to hide" else "tap for history"}"
+                                            tr("${posTrades.size} trade${if (posTrades.size == 1) "" else "s"} · ${if (showTrades) "tap to hide" else "tap for history"}", "${posTrades.size} ${if (posTrades.size == 1) "Order" else "Orders"} · ${if (showTrades) "ausblenden" else "anzeigen"}")
                                         } else {
-                                            if (showTrades) "tap to hide details" else "tap for details"
+                                            if (showTrades) tr("tap to hide details", "Details ausblenden") else tr("tap for details", "Details anzeigen")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = WalletEmerald,
@@ -443,7 +445,7 @@ fun PortfolioSheet(
                                 )
                                 Icon(
                                     imageVector = if (showTrades) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = if (showTrades) "Collapse" else "Expand",
+                                    contentDescription = if (showTrades) tr("Collapse", "Einklappen") else tr("Expand", "Ausklappen"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 4.dp).size(20.dp),
                                 )
@@ -453,7 +455,7 @@ fun PortfolioSheet(
                                         onClick = { confirmingDeletePosition = p },
                                         modifier = Modifier.size(34.dp),
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Delete", "Löschen"), tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -470,7 +472,7 @@ fun PortfolioSheet(
                                         .weight(1f)
                                         .height(38.dp),
                                 ) {
-                                    Text("Buy ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tr("Buy ${p.symbol}", "Kaufen"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = { tradingPosition = p to false },
@@ -480,14 +482,14 @@ fun PortfolioSheet(
                                         .weight(1f)
                                         .height(38.dp),
                                 ) {
-                                    Text("Sell ${p.symbol}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tr("Sell ${p.symbol}", "Verkaufen"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (showTrades) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 if (posTrades.isEmpty()) {
                                     Text(
-                                        text = "Added ${p.purchaseDate.ifBlank { "earlier" }} · Avg buy: ${formatMoney(p.avgBuyPriceCents, account.currency, privacyMode)} · Total cost: ${formatMoney(p.costBasisCents, account.currency, privacyMode)}\n(Pre-existing holding without individual trade history—future buys/sells will appear here.)",
+                                        text = tr("Added ${p.purchaseDate.ifBlank { "earlier" }} · Avg buy: ${formatMoney(p.avgBuyPriceCents, account.currency, privacyMode)} · Total cost: ${formatMoney(p.costBasisCents, account.currency, privacyMode)}\n(Pre-existing holding without individual trade history—future buys/sells will appear here.)", "Hinzugefügt: ${p.purchaseDate.ifBlank { "früher" }} · Kaufkurs im Schnitt: ${formatMoney(p.avgBuyPriceCents, account.currency, privacyMode)} · Gezahlt: ${formatMoney(p.costBasisCents, account.currency, privacyMode)}\nEinzelne Käufe sind hier nicht bekannt. Neue Käufe und Verkäufe erscheinen hier."),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -503,14 +505,14 @@ fun PortfolioSheet(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "${if (tr.isBuy) "Buy" else "Sell"} ${formatDecimal(tr.shares, 4).trimEnd('0').trimEnd('.')} · ${formatDateWithYear(tr.dateIso)}",
+                                                    text = "${if (tr.isBuy) tr("Buy", "Kauf") else tr("Sell", "Verkauf")} ${formatShares(tr.shares)} · ${formatDateWithYear(tr.dateIso)}",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = if (tr.isBuy) WalletIncomeGreen else WalletExpenseRed,
                                                 )
                                                 Text(
                                                     text = formatMoney(tr.totalCents, account.currency, privacyMode) +
-                                                        if (tr.bookingId != null) " · In your records" else "",
+                                                        if (tr.bookingId != null) tr(" · In your records", " · In deinen Buchungen") else "",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -519,13 +521,13 @@ fun PortfolioSheet(
                                                 onClick = { editingTrade = tr },
                                                 modifier = Modifier.size(30.dp),
                                             ) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = "Edit trade", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Rounded.Edit, contentDescription = tr("Edit trade", "Order bearbeiten"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                                             }
                                             IconButton(
                                                 onClick = { confirmingDeleteTrade = tr },
                                                 modifier = Modifier.size(30.dp),
                                             ) {
-                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete trade", tint = WalletExpenseRed, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Delete trade", "Order löschen"), tint = WalletExpenseRed, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -539,7 +541,7 @@ fun PortfolioSheet(
             HorizontalDivider()
 
             // Add new ETF / Stock search
-            Text("Add an ETF or stock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Add an ETF or stock", "ETF oder Aktie hinzufügen"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -549,7 +551,7 @@ fun PortfolioSheet(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.weight(1f),
-                    label = { Text("Name, ISIN or ticker") },
+                    label = { Text(tr("Name, ISIN or ticker", "Name, ISIN oder Kürzel")) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -563,7 +565,7 @@ fun PortfolioSheet(
                             val res = onSearch(searchQuery)
                             isSearching = false
                             res.onSuccess { searchResults = it }
-                                .onFailure { searchError = it.message ?: "Search failed" }
+                                .onFailure { searchError = it.message ?: tr("Search failed", "Suche fehlgeschlagen") }
                         }
                     },
                     enabled = !isSearching && searchQuery.isNotBlank(),
@@ -573,7 +575,7 @@ fun PortfolioSheet(
                     if (isSearching) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search")
+                        Icon(Icons.Rounded.Search, contentDescription = tr("Search", "Suchen"))
                     }
                 }
             }
@@ -601,7 +603,7 @@ fun PortfolioSheet(
                                     Text(hit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("${hit.symbol} · ${hit.exchange} · ${hit.quoteType}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(Icons.Rounded.Add, contentDescription = "Select", tint = WalletEmerald)
+                                Icon(Icons.Rounded.Add, contentDescription = tr("Select", "Auswählen"), tint = WalletEmerald)
                             }
                         }
                     }
@@ -627,7 +629,7 @@ fun PortfolioSheet(
                                 Text(hit.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text("${hit.symbol} · ${hit.exchange}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { pickedHit = null }) { Text("Change") }
+                            TextButton(onClick = { pickedHit = null }) { Text(tr("Change", "Ändern")) }
                         }
                         OutlinedTextField(
                             value = sharesText,
@@ -638,14 +640,14 @@ fun PortfolioSheet(
                                 val t = totalBuyText.replace(',', '.').toDoubleOrNull()
                                 if (s != null && s > 0.0) {
                                     if (p != null && p > 0.0) {
-                                        totalBuyText = formatDecimal(s * p, 2)
+                                        totalBuyText = formatNumber(s * p, 2)
                                     } else if (t != null && t > 0.0) {
-                                        buyPriceText = formatDecimal(t / s, 4)
+                                        buyPriceText = formatNumber(t / s, 4)
                                     }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Shares") },
+                            label = { Text(tr("Shares", "Anteile")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
@@ -658,11 +660,11 @@ fun PortfolioSheet(
                                     val s = sharesText.replace(',', '.').toDoubleOrNull()
                                     val p = next.replace(',', '.').toDoubleOrNull()
                                     if (s != null && s > 0.0 && p != null && p > 0.0) {
-                                        totalBuyText = formatDecimal(s * p, 2)
+                                        totalBuyText = formatNumber(s * p, 2)
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                label = { Text("Price per share") },
+                                label = { Text(tr("Price per share", "Kurs pro Anteil")) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
@@ -674,11 +676,11 @@ fun PortfolioSheet(
                                     val s = sharesText.replace(',', '.').toDoubleOrNull()
                                     val t = next.replace(',', '.').toDoubleOrNull()
                                     if (s != null && s > 0.0 && t != null && t > 0.0) {
-                                        buyPriceText = formatDecimal(t / s, 4)
+                                        buyPriceText = formatNumber(t / s, 4)
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                label = { Text("Total (EUR)") },
+                                label = { Text(tr("Total (EUR)", "Summe (€)")) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
@@ -691,14 +693,14 @@ fun PortfolioSheet(
                         ) {
                             Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Bought ${formatDateWithYear(addPurchaseDate)}")
+                            Text(tr("Bought ${formatDateWithYear(addPurchaseDate)}", "Gekauft: ${formatDateWithYear(addPurchaseDate)}"))
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Pay from the cash in this account", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Pay from the cash in this account", "Vom Guthaben dieses Kontos bezahlen"), style = MaterialTheme.typography.bodySmall)
                             Switch(
                                 checked = deductFromCash,
                                 onCheckedChange = { deductFromCash = it },
@@ -727,7 +729,7 @@ fun PortfolioSheet(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
                         ) {
-                            Text(if (deductFromCash) "Buy" else "Add", fontWeight = FontWeight.Bold)
+                            Text(if (deductFromCash) tr("Buy", "Kaufen") else tr("Add", "Hinzufügen"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -736,7 +738,7 @@ fun PortfolioSheet(
             TextButton(onClick = { csvPicker.launch() }, enabled = !isRefreshing) {
                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Import trades from a CSV file")
+                Text(tr("Import trades from a CSV file", "Orders aus CSV-Datei importieren"))
             }
             csvStatusMsg?.let { msg ->
                 Text(
@@ -783,7 +785,7 @@ fun PortfolioSheet(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showAddDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddDatePicker = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) { DatePicker(state = pickerState) }
     }
@@ -791,11 +793,11 @@ fun PortfolioSheet(
     if (pendingCsvText != null) {
         AlertDialog(
             onDismissRequest = { pendingCsvText = null },
-            title = { Text("Import trades", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Import trades", "Orders importieren"), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Found $pendingCsvPreviewCount trade${if (pendingCsvPreviewCount == 1) "" else "s"} in the CSV file. Missing tickers will be resolved automatically from ISIN (preferring XETRA .DE in EUR).",
+                        text = tr("Found $pendingCsvPreviewCount trade${if (pendingCsvPreviewCount == 1) "" else "s"} in the CSV file. Missing tickers will be resolved automatically from ISIN (preferring XETRA .DE in EUR).", "$pendingCsvPreviewCount ${if (pendingCsvPreviewCount == 1) "Order" else "Orders"} in der Datei gefunden. Fehlende Kürzel sucht CashFolio anhand der ISIN, möglichst bei XETRA in Euro."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(
@@ -809,9 +811,9 @@ fun PortfolioSheet(
                             onCheckedChange = { pendingCsvAdjustCash = it },
                         )
                         Column {
-                            Text("Change the cash by these trades", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(tr("Change the cash by these trades", "Guthaben entsprechend anpassen"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Leave it off for old trades you already paid for.",
+                                tr("Leave it off for old trades you already paid for.", "Lass das aus, wenn es um alte, längst bezahlte Käufe geht."),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -820,7 +822,7 @@ fun PortfolioSheet(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingCsvText = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingCsvText = null }) { Text(tr("Cancel", "Abbrechen")) }
             },
             confirmButton = {
                 Button(
@@ -832,7 +834,7 @@ fun PortfolioSheet(
                         }
                     },
                 ) {
-                    Text("Import $pendingCsvPreviewCount trades", fontWeight = FontWeight.Bold)
+                    Text(tr("Import $pendingCsvPreviewCount trades", "$pendingCsvPreviewCount Orders importieren"), fontWeight = FontWeight.Bold)
                 }
             },
         )
@@ -841,9 +843,9 @@ fun PortfolioSheet(
     confirmingDeletePosition?.let { pos ->
         AlertDialog(
             onDismissRequest = { confirmingDeletePosition = null },
-            title = { Text("Delete ${pos.symbol}?", fontWeight = FontWeight.Bold) },
-            text = { Text("Remove ${pos.name} from tracked positions?") },
-            dismissButton = { TextButton(onClick = { confirmingDeletePosition = null }) { Text("Cancel") } },
+            title = { Text(tr("Delete ${pos.symbol}?", "${pos.symbol} löschen?"), fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Remove ${pos.name} from tracked positions?", "${pos.name} aus deinen Anlagen entfernen?")) },
+            dismissButton = { TextButton(onClick = { confirmingDeletePosition = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -851,22 +853,30 @@ fun PortfolioSheet(
                         confirmingDeletePosition = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold) }
             },
         )
     }
 
     confirmingDeleteTrade?.let { tr ->
+        val day = formatDateWithYear(tr.dateIso)
+        val total = formatMoney(tr.totalCents, account.currency, privacyMode)
         AlertDialog(
             onDismissRequest = { confirmingDeleteTrade = null },
-            title = { Text("Delete ${if (tr.isBuy) "Buy" else "Sell"} ${tr.symbol}?", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Delete ${if (tr.isBuy) "Buy" else "Sell"} ${tr.symbol}?", "${if (tr.isBuy) "Kauf" else "Verkauf"} von ${tr.symbol} löschen?"), fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Remove this trade of ${formatDateWithYear(tr.dateIso)} (${formatMoney(tr.totalCents, account.currency, privacyMode)})" +
-                        if (tr.bookingId != null) " and its record?" else "?",
+                    if (tr.bookingId != null) {
+                        tr(
+                            "Remove this trade of $day ($total) and its record?",
+                            "Datum: $day, Betrag: $total. Die zugehörige Buchung wird auch gelöscht.",
+                        )
+                    } else {
+                        tr("Remove this trade of $day ($total)?", "Datum: $day, Betrag: $total.")
+                    },
                 )
             },
-            dismissButton = { TextButton(onClick = { confirmingDeleteTrade = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmingDeleteTrade = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -874,7 +884,7 @@ fun PortfolioSheet(
                         confirmingDeleteTrade = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold) }
             },
         )
     }
@@ -891,27 +901,27 @@ fun PortfolioSheet(
     }
 
     if (editingCash) {
-        var cashInput by remember { mutableStateOf(formatDecimal(availableCashCents / 100.0, 2)) }
+        var cashInput by remember { mutableStateOf(formatNumber(availableCashCents / 100.0, 2)) }
         AlertDialog(
             onDismissRequest = { editingCash = false },
-            title = { Text("Cash", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Cash", "Guthaben"), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Tip: Transferring money into or out of ${account.name} updates this automatically.",
+                        text = tr("Tip: Transferring money into or out of ${account.name} updates this automatically.", "Tipp: Bei Umbuchungen von oder auf ${account.name} passt sich das Guthaben von selbst an."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = cashInput,
                         onValueChange = { cashInput = it },
-                        label = { Text("Amount (${account.currency})") },
+                        label = { Text(tr("Amount (${account.currency})", "Betrag (${account.currency})")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
                 }
             },
-            dismissButton = { TextButton(onClick = { editingCash = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { editingCash = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -919,7 +929,7 @@ fun PortfolioSheet(
                         editingCash = false
                     },
                     enabled = cashInput.toCentsOrNull() != null,
-                ) { Text("Save") }
+                ) { Text(tr("Save", "Speichern")) }
             },
         )
     }
@@ -938,7 +948,7 @@ private fun TradePositionDialog(
     var sharesText by remember { mutableStateOf("") }
     var priceText by remember {
         mutableStateOf(
-            if (position.lastPriceEurCents > 0L) formatDecimal(position.lastPriceEurCents / 100.0, 2) else "",
+            if (position.lastPriceEurCents > 0L) formatNumber(position.lastPriceEurCents / 100.0, 2) else "",
         )
     }
     var totalText by remember { mutableStateOf("") }
@@ -955,14 +965,14 @@ private fun TradePositionDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "${if (isBuy) "Buy" else "Sell"} ${position.symbol}",
+                text = if (isBuy) tr("Buy ${position.symbol}", "${position.symbol} kaufen") else tr("Sell ${position.symbol}", "${position.symbol} verkaufen"),
                 fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "${position.name} (Currently ${formatDecimal(position.shares, 4).trimEnd('0').trimEnd('.')} shares)",
+                    text = tr("${position.name} (Currently ${formatShares(position.shares)} shares)", "${position.name} (aktuell ${formatShares(position.shares)} Anteile)"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -975,14 +985,14 @@ private fun TradePositionDialog(
                         val t = totalText.replace(',', '.').toDoubleOrNull()
                         if (s != null && s > 0.0) {
                             if (p != null && p > 0.0) {
-                                totalText = formatDecimal(s * p, 2)
+                                totalText = formatNumber(s * p, 2)
                             } else if (t != null && t > 0.0) {
-                                priceText = formatDecimal(t / s, 4)
+                                priceText = formatNumber(t / s, 4)
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (isBuy) "Shares to buy" else "Shares to sell") },
+                    label = { Text(if (isBuy) tr("Shares to buy", "Anzahl") else tr("Shares to sell", "Anzahl")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -995,11 +1005,11 @@ private fun TradePositionDialog(
                             val s = sharesText.replace(',', '.').toDoubleOrNull()
                             val p = next.replace(',', '.').toDoubleOrNull()
                             if (s != null && s > 0.0 && p != null && p > 0.0) {
-                                totalText = formatDecimal(s * p, 2)
+                                totalText = formatNumber(s * p, 2)
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        label = { Text("Price per share") },
+                        label = { Text(tr("Price per share", "Kurs pro Anteil")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1011,11 +1021,11 @@ private fun TradePositionDialog(
                             val s = sharesText.replace(',', '.').toDoubleOrNull()
                             val t = next.replace(',', '.').toDoubleOrNull()
                             if (s != null && s > 0.0 && t != null && t > 0.0) {
-                                priceText = formatDecimal(t / s, 4)
+                                priceText = formatNumber(t / s, 4)
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        label = { Text("Total (EUR)") },
+                        label = { Text(tr("Total (EUR)", "Summe (€)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1028,22 +1038,22 @@ private fun TradePositionDialog(
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Date: ${formatDateWithYear(dateIso)}")
+                    Text(tr("Date: ${formatDateWithYear(dateIso)}", "Datum: ${formatDateWithYear(dateIso)}"))
                 }
                 if (isBuy) {
                     Text(
-                        text = "Available cash: ${formatMoney(availableCashCents, "EUR", privacyMode)}",
+                        text = tr("Available cash: ${formatMoney(availableCashCents, "EUR", privacyMode)}", "Verfügbares Guthaben: ${formatMoney(availableCashCents, "EUR", privacyMode)}"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (totalCents > availableCashCents) WalletExpenseRed else WalletEmerald,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 if (!isBuy && shares > position.shares + 0.0001) {
-                    Text("You don't have that many shares", style = MaterialTheme.typography.labelMedium, color = WalletExpenseRed)
+                    Text(tr("You don't have that many shares", "So viele Anteile hast du nicht"), style = MaterialTheme.typography.labelMedium, color = WalletExpenseRed)
                 }
                 if (totalCents > 0L) {
                     Text(
-                        text = "${if (isBuy) "You pay" else "You get"}: ${formatMoney(totalCents, "EUR")}",
+                        text = "${if (isBuy) tr("You pay", "Du zahlst") else tr("You get", "Du bekommst")}: ${formatMoney(totalCents, "EUR")}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isBuy) WalletIncomeGreen else WalletExpenseRed,
@@ -1052,7 +1062,7 @@ private fun TradePositionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
         },
         confirmButton = {
             Button(
@@ -1062,7 +1072,7 @@ private fun TradePositionDialog(
                     containerColor = if (isBuy) WalletIncomeGreen else WalletExpenseRed,
                 ),
             ) {
-                Text(if (isBuy) "Buy" else "Sell", fontWeight = FontWeight.Bold)
+                Text(if (isBuy) tr("Buy", "Kaufen") else tr("Sell", "Verkaufen"), fontWeight = FontWeight.Bold)
             }
         },
     )
@@ -1086,7 +1096,7 @@ private fun TradePositionDialog(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) { DatePicker(state = pickerState) }
     }
@@ -1101,14 +1111,14 @@ private fun EditTradeDialog(
 ) {
     var isBuy by remember(trade.id) { mutableStateOf(trade.isBuy) }
     var sharesText by remember(trade.id) {
-        mutableStateOf(formatDecimal(trade.shares, 4).trimEnd('0').trimEnd('.'))
+        mutableStateOf(formatShares(trade.shares))
     }
     val initialPrice = if (trade.shares > 0.0) (trade.totalCents / 100.0) / trade.shares else 0.0
     var priceText by remember(trade.id) {
-        mutableStateOf(formatDecimal(initialPrice, 4).trimEnd('0').trimEnd('.'))
+        mutableStateOf(formatShares(initialPrice))
     }
     var totalText by remember(trade.id) {
-        mutableStateOf(formatDecimal(trade.totalCents / 100.0, 2))
+        mutableStateOf(formatNumber(trade.totalCents / 100.0, 2))
     }
     var dateIso by remember(trade.id) { mutableStateOf(trade.dateIso) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -1118,7 +1128,7 @@ private fun EditTradeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit trade", fontWeight = FontWeight.Bold) },
+        title = { Text(tr("Edit trade", "Order bearbeiten"), fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(trade.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1126,12 +1136,12 @@ private fun EditTradeDialog(
                     FilterChip(
                         selected = isBuy,
                         onClick = { isBuy = true },
-                        label = { Text("Buy") },
+                        label = { Text(tr("Buy", "Kaufen")) },
                     )
                     FilterChip(
                         selected = !isBuy,
                         onClick = { isBuy = false },
-                        label = { Text("Sell") },
+                        label = { Text(tr("Sell", "Verkaufen")) },
                     )
                 }
                 OutlinedTextField(
@@ -1141,10 +1151,10 @@ private fun EditTradeDialog(
                         val s = v.replace(',', '.').toDoubleOrNull() ?: 0.0
                         val p = priceText.replace(',', '.').toDoubleOrNull() ?: 0.0
                         if (s > 0.0 && p > 0.0) {
-                            totalText = formatDecimal(s * p, 2)
+                            totalText = formatNumber(s * p, 2)
                         }
                     },
-                    label = { Text("Shares") },
+                    label = { Text(tr("Shares", "Anteile")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -1158,10 +1168,10 @@ private fun EditTradeDialog(
                             val p = v.replace(',', '.').toDoubleOrNull() ?: 0.0
                             val s = sharesText.replace(',', '.').toDoubleOrNull() ?: 0.0
                             if (s > 0.0 && p > 0.0) {
-                                totalText = formatDecimal(s * p, 2)
+                                totalText = formatNumber(s * p, 2)
                             }
                         },
-                        label = { Text("Price per share") },
+                        label = { Text(tr("Price per share", "Kurs pro Anteil")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1174,10 +1184,10 @@ private fun EditTradeDialog(
                             val t = v.replace(',', '.').toDoubleOrNull() ?: 0.0
                             val s = sharesText.replace(',', '.').toDoubleOrNull() ?: 0.0
                             if (s > 0.0 && t > 0.0) {
-                                priceText = formatDecimal(t / s, 4).trimEnd('0').trimEnd('.')
+                                priceText = formatNumber(t / s, 4).trimEnd('0').trimEnd('.')
                             }
                         },
-                        label = { Text("Total (EUR)") },
+                        label = { Text(tr("Total (EUR)", "Summe (€)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
@@ -1191,11 +1201,11 @@ private fun EditTradeDialog(
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Date: ${formatDateWithYear(dateIso)}")
+                    Text(tr("Date: ${formatDateWithYear(dateIso)}", "Datum: ${formatDateWithYear(dateIso)}"))
                 }
                 if (trade.bookingId != null) {
                     Text(
-                        text = "Also changes the linked record.",
+                        text = tr("Also changes the linked record.", "Ändert auch die zugehörige Buchung."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1203,14 +1213,14 @@ private fun EditTradeDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel", "Abbrechen")) }
         },
         confirmButton = {
             Button(
                 onClick = { onSave(isBuy, shares, totalCents, dateIso) },
                 enabled = shares > 0.0 && totalCents >= 0L,
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text(tr("Save", "Speichern"), fontWeight = FontWeight.Bold)
             }
         },
     )
@@ -1234,7 +1244,7 @@ private fun EditTradeDialog(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) { DatePicker(state = pickerState) }
     }

@@ -64,6 +64,9 @@ import androidx.compose.ui.unit.dp
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 import de.girocrab.wallet.model.CategoryCatalog
+import de.girocrab.wallet.model.label
+import de.girocrab.wallet.model.pathLabel
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.FullScreenPage
 import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.components.categoryIcon
@@ -79,7 +82,7 @@ fun CategoryManagerSheet(
     onClearSnackbar: () -> Unit = {},
     onDismiss: () -> Unit,
     onAutoFixImported: () -> Unit,
-    onAutoCategorize: (onDone: (String) -> Unit) -> Unit = { it("Done") },
+    onAutoCategorize: (onDone: (String) -> Unit) -> Unit = { it(tr("Done", "Fertig")) },
     onMergeCategory: (sourceId: Long, targetId: Long) -> Unit,
     onMoveCategoryUnder: (categoryId: Long, newParentId: Long?) -> Unit,
     onRenameCategory: (categoryId: Long, newName: String) -> Unit,
@@ -117,8 +120,8 @@ fun CategoryManagerSheet(
         val subsByParent = visibleCats.filter { it.parentId != null }.groupBy { it.parentId!! }
         visibleCats.filter { it.parentId == null }.filter { parent ->
             if (q.isEmpty()) true
-            else parent.editName.lowercase().contains(q) ||
-                subsByParent[parent.id].orEmpty().any { it.editName.lowercase().contains(q) }
+            else parent.label.lowercase().contains(q) ||
+                subsByParent[parent.id].orEmpty().any { it.label.lowercase().contains(q) }
         }
     }
     val subsByParent = remember(visibleCats) {
@@ -140,9 +143,9 @@ fun CategoryManagerSheet(
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Categories", fontWeight = FontWeight.Bold)
+                            Text(tr("Categories", "Kategorien"), fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Tap one to change it",
+                                text = tr("Tap one to change it", "Zum Ändern antippen"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -150,14 +153,14 @@ fun CategoryManagerSheet(
                     },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "Zurück"))
                         }
                     },
                     actions = {
                         TextButton(onClick = onAutoFixImported) {
                             Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Tidy up", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Tidy up", "Aufräumen"), fontWeight = FontWeight.SemiBold)
                         }
                     },
                 )
@@ -175,12 +178,12 @@ fun CategoryManagerSheet(
                         value = search,
                         onValueChange = { search = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search categories") },
+                        placeholder = { Text(tr("Search categories", "Kategorien suchen")) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (search.isNotEmpty()) {
                                 IconButton(onClick = { search = "" }) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                                    Icon(Icons.Rounded.Close, contentDescription = tr("Clear", "Leeren"))
                                 }
                             }
                         },
@@ -227,14 +230,14 @@ fun CategoryManagerSheet(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (autoCategorizing) "Finding categories…" else "Find missing categories",
+                                    text = if (autoCategorizing) tr("Finding categories…", "Kategorien werden zugeordnet …") else tr("Find missing categories", "Fehlende Kategorien zuordnen"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = WalletEmerald,
                                 )
                                 Text(
                                     text = lastAutoCategorizeResult
-                                        ?: "For records without one. Happens on your phone.",
+                                        ?: tr("For records without one. Happens on your phone.", "Für Buchungen ohne Kategorie, direkt auf deinem Handy."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -256,12 +259,12 @@ fun CategoryManagerSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = "Your own and imported (${extraTopLevel.size})",
+                                    text = tr("Your own and imported (${extraTopLevel.size})", "Eigene und importierte (${extraTopLevel.size})"),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    text = "Tap one to merge or move it.",
+                                    text = tr("Tap one to merge or move it.", "Zum Zusammenführen oder Verschieben antippen."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -285,7 +288,7 @@ fun CategoryManagerSheet(
 
                 if (standardTopLevel.isNotEmpty()) item(key = "header_std") {
                     Text(
-                        text = "From CashFolio (${standardTopLevel.size})",
+                        text = tr("From CashFolio (${standardTopLevel.size})", "Von CashFolio (${standardTopLevel.size})"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -294,7 +297,7 @@ fun CategoryManagerSheet(
                 items(standardTopLevel, key = { it.id }) { parent ->
                     val subs = subsByParent[parent.id].orEmpty().filter { sub ->
                         val q = search.trim().lowercase()
-                        q.isEmpty() || sub.editName.lowercase().contains(q) || parent.editName.lowercase().contains(q)
+                        q.isEmpty() || sub.label.lowercase().contains(q) || parent.label.lowercase().contains(q)
                     }
                     val isExpanded = parent.id in expandedParents || search.isNotBlank()
                     Surface(
@@ -343,14 +346,14 @@ fun CategoryManagerSheet(
             onDismissRequest = { activeCategory = null },
             title = {
                 Text(
-                    text = cat.path.ifBlank { cat.editName.ifBlank { cat.name } },
+                    text = cat.pathLabel,
                     fontWeight = FontWeight.Bold,
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${cat.transactionCount} record${if (cat.transactionCount == 1u) "" else "s"} in this period",
+                        text = tr("${cat.transactionCount} record${if (cat.transactionCount == 1u) "" else "s"} in this period", "${cat.transactionCount} ${if (cat.transactionCount == 1u) "Buchung" else "Buchungen"} in diesem Zeitraum"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -365,7 +368,7 @@ fun CategoryManagerSheet(
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Rename")
+                        Text(tr("Rename", "Umbenennen"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -377,7 +380,7 @@ fun CategoryManagerSheet(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Move into another category")
+                        Text(tr("Move into another category", "Verschieben"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -389,7 +392,7 @@ fun CategoryManagerSheet(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Merge into another category")
+                        Text(tr("Merge into another category", "Zusammenführen"))
                     }
                     OutlinedButton(
                         onClick = {
@@ -402,12 +405,12 @@ fun CategoryManagerSheet(
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Delete category")
+                        Text(tr("Delete category", "Kategorie löschen"))
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { activeCategory = null }) { Text("Close") }
+                TextButton(onClick = { activeCategory = null }) { Text(tr("Close", "Schließen")) }
             },
         )
     }
@@ -423,7 +426,7 @@ fun CategoryManagerSheet(
         CategoryPickerDialog(
             categories = eligibleTargets,
             selectedId = null,
-            title = "Merge \"${source.editName.ifBlank { source.name }}\" into…",
+            title = tr("Merge \"${source.label}\" into…", "„${source.label}“ zusammenführen mit …"),
             onDismiss = { mergingSource = null },
             onSelect = { targetId ->
                 if (targetId != null && targetId != source.id) {
@@ -445,9 +448,9 @@ fun CategoryManagerSheet(
         CategoryPickerDialog(
             categories = eligibleParents,
             selectedId = cat.parentId,
-            title = "Move \"${cat.editName.ifBlank { cat.name }}\" under…",
+            title = tr("Move \"${cat.label}\" under…", "„${cat.label}“ verschieben nach …"),
             parentsOnly = false,
-            topLevelOptionLabel = if (cat.parentId != null) "Top-level (no parent)" else null,
+            topLevelOptionLabel = if (cat.parentId != null) tr("Top-level (no parent)", "Als Hauptkategorie") else null,
             onDismiss = { movingCategory = null },
             onSelect = { newParentId ->
                 onMoveCategoryUnder(cat.id, newParentId)
@@ -458,28 +461,28 @@ fun CategoryManagerSheet(
 
     // Rename Dialog
     renamingCategory?.let { cat ->
-        var newName by remember(cat.id) { mutableStateOf(cat.editName.ifBlank { cat.name }) }
+        var newName by remember(cat.id) { mutableStateOf(cat.label) }
         AlertDialog(
             onDismissRequest = { renamingCategory = null },
-            title = { Text("Rename Category", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Rename Category", "Kategorie umbenennen"), fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Category name") },
+                    label = { Text(tr("Category name", "Name der Kategorie")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                 )
             },
-            dismissButton = { TextButton(onClick = { renamingCategory = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { renamingCategory = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
-                        onRenameCategory(cat.id, newName)
+                        if (newName.trim() != cat.label) onRenameCategory(cat.id, newName)
                         renamingCategory = null
                     },
                     enabled = newName.isNotBlank(),
-                ) { Text("Save") }
+                ) { Text(tr("Save", "Speichern")) }
             },
         )
     }
@@ -488,13 +491,13 @@ fun CategoryManagerSheet(
     deletingCategory?.let { cat ->
         AlertDialog(
             onDismissRequest = { deletingCategory = null },
-            title = { Text("Delete \"${cat.editName}\"?", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Delete \"${cat.label}\"?", "„${cat.label}“ löschen?"), fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Any transactions using this category will become Uncategorized. Use \"Merge into existing category\" instead if you want to keep them categorized.",
+                    tr("Any transactions using this category will become Uncategorized. Use \"Merge into existing category\" instead if you want to keep them categorized.", "Buchungen in dieser Kategorie haben danach keine Kategorie mehr. Wenn du sie zuordnen willst, führe die Kategorie stattdessen mit einer anderen zusammen."),
                 )
             },
-            dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -502,7 +505,7 @@ fun CategoryManagerSheet(
                         deletingCategory = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete") }
+                ) { Text(tr("Delete", "Löschen")) }
             },
         )
     }
@@ -535,9 +538,9 @@ private fun CategorySubtreeRows(
     val children = subsByParent[parentId].orEmpty()
     children.forEach { sub ->
         val hasMatchingDesc = search.isEmpty() ||
-            sub.editName.lowercase().contains(search) ||
+            sub.label.lowercase().contains(search) ||
             collectCategorySubtreeIds(sub.id, subsByParent).any { cid ->
-                subsByParent.values.flatten().firstOrNull { it.id == cid }?.editName?.lowercase()?.contains(search) == true
+                subsByParent.values.flatten().firstOrNull { it.id == cid }?.label?.lowercase()?.contains(search) == true
             }
         if (hasMatchingDesc) {
             Row(
@@ -565,7 +568,7 @@ private fun CategorySubtreeRows(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = sub.editName.ifBlank { sub.name },
+                    text = sub.label,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
@@ -625,7 +628,7 @@ private fun CategoryManagerRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = category.editName.ifBlank { category.name },
+                text = category.label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -634,8 +637,8 @@ private fun CategoryManagerRow(
             if (subCount > 0 || category.transactionCount > 0u) {
                 Text(
                     text = buildList {
-                        if (subCount > 0) add("$subCount ${if (subCount == 1) "subcategory" else "subcategories"}")
-                        if (category.transactionCount > 0u) add("${category.transactionCount} ${if (category.transactionCount == 1u) "record" else "records"}")
+                        if (subCount > 0) add("$subCount ${if (subCount == 1) tr("subcategory", "Unterkategorie") else tr("subcategories", "Unterkategorien")}")
+                        if (category.transactionCount > 0u) add("${category.transactionCount} ${if (category.transactionCount == 1u) tr("record", "Buchung") else tr("records", "Buchungen")}")
                     }.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -649,7 +652,7 @@ private fun CategoryManagerRow(
             ) {
                 Icon(
                     imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    contentDescription = if (isExpanded) tr("Collapse", "Einklappen") else tr("Expand", "Ausklappen"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -682,7 +685,7 @@ fun TagManagerDialog(
                         Column {
                             Text("Labels", fontWeight = FontWeight.Bold)
                             Text(
-                                text = "Archive old ones to hide them",
+                                text = tr("Archive old ones to hide them", "Alte Labels kannst du archivieren"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -690,7 +693,7 @@ fun TagManagerDialog(
                     },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "Zurück"))
                         }
                     },
                 )
@@ -713,7 +716,7 @@ fun TagManagerDialog(
                             value = newTagName,
                             onValueChange = { newTagName = it },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("New label") },
+                            placeholder = { Text(tr("New label", "Neues Label")) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                         )
@@ -726,13 +729,13 @@ fun TagManagerDialog(
                             },
                             enabled = newTagName.isNotBlank(),
                             shape = RoundedCornerShape(12.dp),
-                        ) { Text("Add") }
+                        ) { Text(tr("Add", "Hinzufügen")) }
                     }
                 }
 
                 item(key = "hdr_active") {
                     Text(
-                        text = "Active (${activeTags.size})",
+                        text = tr("Active (${activeTags.size})", "Aktiv (${activeTags.size})"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -741,7 +744,7 @@ fun TagManagerDialog(
                 if (activeTags.isEmpty()) {
                     item(key = "empty_active") {
                         Text(
-                            text = "No active labels yet.",
+                            text = tr("No active labels yet.", "Noch keine Labels."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -775,13 +778,13 @@ fun TagManagerDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { onSetTagArchived(tag.id, true) }) {
-                                    Text("Archive")
+                                    Text(tr("Archive", "Archivieren"))
                                 }
                                 IconButton(
                                     onClick = { deletingTag = tag },
                                     modifier = Modifier.size(32.dp),
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Delete", "Löschen"), tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -792,7 +795,7 @@ fun TagManagerDialog(
                     item(key = "hdr_archived") {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Archived (${archivedTags.size})",
+                            text = tr("Archived (${archivedTags.size})", "Archiviert (${archivedTags.size})"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -817,13 +820,13 @@ fun TagManagerDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = { onSetTagArchived(tag.id, false) }) {
-                                    Text("Restore", color = WalletEmerald, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("Restore", "Wiederherstellen"), color = WalletEmerald, fontWeight = FontWeight.SemiBold)
                                 }
                                 IconButton(
                                     onClick = { deletingTag = tag },
                                     modifier = Modifier.size(32.dp),
                                 ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = tr("Delete", "Löschen"), tint = WalletExpenseRed, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -836,11 +839,11 @@ fun TagManagerDialog(
     deletingTag?.let { tag ->
         AlertDialog(
             onDismissRequest = { deletingTag = null },
-            title = { Text("Delete \"${tag.name}\"?", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Delete \"${tag.name}\"?", "„${tag.name}“ löschen?"), fontWeight = FontWeight.Bold) },
             text = {
-                Text("This permanently removes the label from all records. Use Archive instead to keep it on past records while hiding it from pickers.")
+                Text(tr("This permanently removes the label from all records. Use Archive instead to keep it on past records while hiding it from pickers.", "Das Label verschwindet von allen Buchungen. Wenn es dort bleiben soll, archiviere es stattdessen."))
             },
-            dismissButton = { TextButton(onClick = { deletingTag = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deletingTag = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -848,7 +851,7 @@ fun TagManagerDialog(
                         deletingTag = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold) }
             },
         )
     }
@@ -857,17 +860,17 @@ fun TagManagerDialog(
         var text by remember(tag.id) { mutableStateOf(tag.name) }
         AlertDialog(
             onDismissRequest = { renamingTag = null },
-            title = { Text("Rename label", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Rename label", "Label umbenennen"), fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("Label name") },
+                    label = { Text(tr("Label name", "Name des Labels")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                 )
             },
-            dismissButton = { TextButton(onClick = { renamingTag = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { renamingTag = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -875,7 +878,7 @@ fun TagManagerDialog(
                         renamingTag = null
                     },
                     enabled = text.isNotBlank(),
-                ) { Text("Save") }
+                ) { Text(tr("Save", "Speichern")) }
             },
         )
     }

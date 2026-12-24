@@ -65,9 +65,12 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.core.MoneyMoneyImportPreview
 import de.girocrab.wallet.core.PossibleDuplicate
-import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.model.categoryLabel
+import de.girocrab.wallet.platform.formatNumber
+import de.girocrab.wallet.platform.inSentence
 import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.platform.toCentsOrNull
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.Switch
 import de.girocrab.wallet.ui.components.accountKindLabel
@@ -123,11 +126,11 @@ fun AccountEditSheet(
     var note by remember(account.id) { mutableStateOf(account.note) }
     var openingBalanceText by remember(account.id) {
         mutableStateOf(
-            account.openingBalanceCents?.let { formatDecimal(it / 100.0, 2) } ?: "",
+            account.openingBalanceCents?.let { formatNumber(it / 100.0, 2) } ?: "",
         )
     }
     var balanceText by remember(account.id) {
-        mutableStateOf(formatDecimal(account.balanceCents / 100.0, 2))
+        mutableStateOf(formatNumber(account.balanceCents / 100.0, 2))
     }
 
     var confirmArchive by remember { mutableStateOf(false) }
@@ -163,7 +166,7 @@ fun AccountEditSheet(
             val res = onPreviewImport(effectiveBytes, fileName, account.id)
             isPreviewing = false
             res.onSuccess { importPreview = it }
-                .onFailure { importError = it.message ?: "Unsupported file format" }
+                .onFailure { importError = it.message ?: tr("Unsupported file format", "Dieses Dateiformat wird nicht unterstützt") }
         }
     }
 
@@ -176,7 +179,7 @@ fun AccountEditSheet(
     ) { picked ->
         picked.onFailure { e ->
             isPreviewing = false
-            importError = "Could not read file: ${e.message ?: e::class.simpleName}"
+            importError = tr("Could not read file: ${e.message ?: e::class.simpleName}", "Datei konnte nicht gelesen werden: ${e.message ?: e::class.simpleName}")
         }.onSuccess { file ->
             rawFileBytes = file.bytes
             pendingFileName = file.name
@@ -220,7 +223,7 @@ fun AccountEditSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Edit account",
+                text = tr("Edit account", "Konto bearbeiten"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -234,7 +237,7 @@ fun AccountEditSheet(
                 shape = RoundedCornerShape(12.dp),
             )
 
-            Text("Type", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Type", "Art"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(kinds) { kind ->
                     FilterChip(
@@ -245,7 +248,7 @@ fun AccountEditSheet(
                 }
             }
 
-            Text("Color", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Color", "Farbe"), style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(AccountColorSwatches) { hex ->
                     val c = parseHexColor(hex)
@@ -261,7 +264,7 @@ fun AccountEditSheet(
                         if (isSelected) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
-                                contentDescription = "Selected",
+                                contentDescription = tr("Selected", "Ausgewählt"),
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -275,9 +278,9 @@ fun AccountEditSheet(
                 onValueChange = { openingBalanceText = it },
                 isError = openingInvalid,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Starting balance (${account.currency})") },
-                placeholder = { Text("0.00") },
-                supportingText = { Text(if (openingInvalid) "Not a valid amount" else "What was in the account before the first record") },
+                label = { Text(tr("Starting balance (${account.currency})", "Anfangssaldo (${account.currency})")) },
+                placeholder = { Text(tr("0.00", "0,00")) },
+                supportingText = { Text(if (openingInvalid) tr("Not a valid amount", "Kein gültiger Betrag") else tr("What was in the account before the first record", "So viel war vor der ersten Buchung auf dem Konto")) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -289,8 +292,8 @@ fun AccountEditSheet(
                     onValueChange = { balanceText = it },
                     isError = balanceInvalid,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Balance today (${account.currency})") },
-                    supportingText = { Text(if (balanceInvalid) "Not a valid amount" else "If you change it, a correction is added to your records") },
+                    label = { Text(tr("Balance today (${account.currency})", "Aktueller Kontostand (${account.currency})")) },
+                    supportingText = { Text(if (balanceInvalid) tr("Not a valid amount", "Kein gültiger Betrag") else tr("If you change it, a correction is added to your records", "Bei einer Änderung wird eine Korrekturbuchung angelegt")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -301,7 +304,7 @@ fun AccountEditSheet(
                 value = note,
                 onValueChange = { note = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Note") },
+                label = { Text(tr("Note", "Notiz")) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
@@ -312,9 +315,9 @@ fun AccountEditSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Count in totals", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(tr("Count in totals", "In Summen mitzählen"), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Text(
-                        text = "Also in budgets and statistics",
+                        text = tr("Also in budgets and statistics", "Auch in Budgets und Statistiken"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -333,7 +336,7 @@ fun AccountEditSheet(
                     .height(48.dp),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text(tr("Save", "Speichern"), fontWeight = FontWeight.Bold)
             }
 
             if (onOpenPortfolio != null && (selectedKind == AccountKind.TIME_DEPOSIT || selectedKind == AccountKind.BROKERAGE)) {
@@ -342,14 +345,14 @@ fun AccountEditSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("ETFs and stocks", fontWeight = FontWeight.SemiBold, color = WalletEmerald)
+                    Text(tr("ETFs and stocks", "ETFs und Aktien"), fontWeight = FontWeight.SemiBold, color = WalletEmerald)
                 }
             }
 
             HorizontalDivider()
 
             // CSV / CAMT / MT940 Import into this account
-            Text("Import records", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(tr("Import records", "Buchungen importieren"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             earliestExistingDate?.let { cutoff ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -358,12 +361,12 @@ fun AccountEditSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Only before ${formatDateWithYear(cutoff)}",
+                            text = tr("Only before ${formatDateWithYear(cutoff)}", "Nur Buchungen vor ${inSentence(formatDateWithYear(cutoff))}"),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "Skips days that already have records",
+                            text = tr("Skips days that already have records", "Lässt Tage aus, für die es schon Buchungen gibt"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -393,7 +396,7 @@ fun AccountEditSheet(
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("Choose a CSV, CAMT or MT940 file")
+                Text(tr("Choose a CSV, CAMT or MT940 file", "CSV-, CAMT- oder MT940-Datei wählen"))
             }
 
             importError?.let { err ->
@@ -411,17 +414,17 @@ fun AccountEditSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = pendingFileName ?: "Import Preview",
+                            text = pendingFileName ?: tr("Import Preview", "Vorschau"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${prev.newBookings} new · ${prev.duplicatesSkippedOrEnriched} duplicates · ${prev.totalRows} total rows",
+                            text = tr("${prev.newBookings} new · ${prev.duplicatesSkippedOrEnriched} duplicates · ${prev.totalRows} total rows", "${prev.newBookings} neu · ${prev.duplicatesSkippedOrEnriched} schon vorhanden · ${prev.totalRows} Zeilen insgesamt"),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         if (prev.dateRangeStart != null && prev.dateRangeEnd != null) {
                             Text(
-                                text = "Period: ${prev.dateRangeStart} → ${prev.dateRangeEnd}",
+                                text = tr("Period: ${prev.dateRangeStart} → ${prev.dateRangeEnd}", "Zeitraum: ${prev.dateRangeStart} → ${prev.dateRangeEnd}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -440,7 +443,7 @@ fun AccountEditSheet(
                             enabled = !isImporting,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (isImporting) "Importing..." else "Import ${prev.newBookings} records")
+                            Text(if (isImporting) tr("Importing...", "Wird importiert …") else tr("Import ${prev.newBookings} records", "${prev.newBookings} Buchungen importieren"))
                         }
                     }
                 }
@@ -466,7 +469,7 @@ fun AccountEditSheet(
                     ) {
                         Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reopen Account", fontWeight = FontWeight.SemiBold)
+                        Text(tr("Reopen Account", "Konto wieder öffnen"), fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     OutlinedButton(
@@ -477,7 +480,7 @@ fun AccountEditSheet(
                     ) {
                         Icon(Icons.Rounded.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Close account")
+                        Text(tr("Close account", "Schließen"))
                     }
                 }
                 OutlinedButton(
@@ -488,7 +491,7 @@ fun AccountEditSheet(
                 ) {
                     Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Delete")
+                    Text(tr("Delete", "Löschen"))
                 }
             }
 
@@ -499,9 +502,9 @@ fun AccountEditSheet(
     if (confirmArchive) {
         AlertDialog(
             onDismissRequest = { confirmArchive = false },
-            title = { Text("Close Account?") },
-            text = { Text("\"${account.name}\" will be archived and hidden from your active accounts list, while keeping its historical records.") },
-            dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text("Cancel") } },
+            title = { Text(tr("Close Account?", "Konto schließen?")) },
+            text = { Text(tr("\"${account.name}\" will be archived and hidden from your active accounts list, while keeping its historical records.", "„${account.name}“ wird aus deiner Kontenliste ausgeblendet. Die Buchungen bleiben erhalten.")) },
+            dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -509,7 +512,7 @@ fun AccountEditSheet(
                         onArchive(account.id)
                         onDismiss()
                     },
-                ) { Text("Close account", color = WalletAmber) }
+                ) { Text(tr("Close account", "Konto schließen"), color = WalletAmber) }
             },
         )
     }
@@ -517,9 +520,9 @@ fun AccountEditSheet(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete Account Permanently?") },
-            text = { Text("This permanently deletes \"${account.name}\" and all its transactions from your encrypted vault.") },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            title = { Text(tr("Delete Account Permanently?", "Konto endgültig löschen?")) },
+            text = { Text(tr("This permanently deletes \"${account.name}\" and all its transactions from your encrypted vault.", "„${account.name}“ und alle Buchungen darauf werden endgültig gelöscht.")) },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -527,7 +530,7 @@ fun AccountEditSheet(
                         onDelete(account.id)
                         onDismiss()
                     },
-                ) { Text("Delete", color = WalletExpenseRed) }
+                ) { Text(tr("Delete", "Löschen"), color = WalletExpenseRed) }
             },
         )
     }
@@ -560,14 +563,14 @@ fun AllAccountsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Accounts",
+                        text = tr("Accounts", "Konten"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Tap one to edit it, use the arrows to sort",
+                        text = tr("Tap one to edit it, use the arrows to sort", "Zum Bearbeiten antippen, mit den Pfeilen sortieren"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -578,7 +581,7 @@ fun AllAccountsSheet(
                         onAddAccount()
                     },
                 ) {
-                    Text("Add account")
+                    Text(tr("Add account", "Neues Konto"))
                 }
             }
 
@@ -640,7 +643,7 @@ fun AllAccountsSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = "Move up",
+                                    contentDescription = tr("Move up", "Nach oben"),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -651,7 +654,7 @@ fun AllAccountsSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Move down",
+                                    contentDescription = tr("Move down", "Nach unten"),
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -663,7 +666,7 @@ fun AllAccountsSheet(
             if (archivedAccounts.isNotEmpty()) {
                 HorizontalDivider()
                 Text(
-                    text = "Closed (${archivedAccounts.size})",
+                    text = tr("Closed (${archivedAccounts.size})", "Geschlossen (${archivedAccounts.size})"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -712,14 +715,14 @@ fun AllAccountsSheet(
                                 )
                             }
                             TextButton(onClick = { onReopenAccount(acc.id) }) {
-                                Text("Reopen", color = WalletEmerald, fontWeight = FontWeight.Bold)
+                                Text(tr("Reopen", "Wieder öffnen"), color = WalletEmerald, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             } else {
                 Text(
-                    text = "No closed accounts.",
+                    text = tr("No closed accounts.", "Keine geschlossenen Konten."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -757,12 +760,12 @@ fun DuplicatesSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Possible duplicates (${duplicates.size})",
+                        text = tr("Possible duplicates (${duplicates.size})", "Mögliche Duplikate (${duplicates.size})"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Merging keeps the record from the bank, with the category, note and labels of the imported one.",
+                        text = tr("Merging keeps the record from the bank, with the category, note and labels of the imported one.", "Beim Zusammenführen bleibt die Buchung der Bank, mit Kategorie, Notiz und Labels aus dem Import."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -780,13 +783,13 @@ fun DuplicatesSheet(
                 ) {
                     Icon(Icons.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Merge all (${duplicates.size})", fontWeight = FontWeight.Bold)
+                    Text(tr("Merge all (${duplicates.size})", "Alle zusammenführen (${duplicates.size})"), fontWeight = FontWeight.Bold)
                 }
             }
 
             if (duplicates.isEmpty()) {
                 Text(
-                    text = "No duplicates found.",
+                    text = tr("No duplicates found.", "Keine Duplikate gefunden."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -822,8 +825,8 @@ fun DuplicatesSheet(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "Imported: ${dup.imported.bookingDate} · ${dup.imported.counterparty.ifBlank { dup.imported.purpose }}" +
-                                    if (dup.imported.categoryName.isNotBlank()) " (${dup.imported.categoryName})" else "",
+                                text = tr("Imported: ${dup.imported.bookingDate} · ${dup.imported.counterparty.ifBlank { dup.imported.purpose }}", "Import: ${dup.imported.bookingDate} · ${dup.imported.counterparty.ifBlank { dup.imported.purpose }}") +
+                                    if (dup.imported.categoryName.isNotBlank()) " (${categoryLabel(dup.imported.categoryName)})" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -835,13 +838,13 @@ fun DuplicatesSheet(
                                     onClick = { onDismissDuplicate(dup) },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Keep both")
+                                    Text(tr("Keep both", "Beide behalten"))
                                 }
                                 Button(
                                     onClick = { onMerge(dup) },
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Merge")
+                                    Text(tr("Merge", "Zusammenführen"))
                                 }
                             }
                         }

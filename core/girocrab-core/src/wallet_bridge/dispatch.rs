@@ -16,6 +16,7 @@ pub(super) fn call(
         "search_banks" => reply(crate::connectors::bank_directory::search_banks(arg(args, "query")?, arg(args, "live_psd2")?, arg(args, "per_group_limit")?)),
         "fints_presets" => reply(crate::connectors::fints_presets::fints_presets()),
         "fints_builtin_product_id_available" => reply(crate::fints_builtin_product_id_available()),
+        "set_language" => reply(crate::i18n::set_language(arg(args, "code")?)),
         "vault.add_bank_connection" => reply(bridge.vault(handle)?.add_bank_connection(arg(args, "connector")?, arg(args, "display_name")?, arg(args, "login_name")?)?),
         "vault.add_bank_connection_with_bank_code" => reply(bridge.vault(handle)?.add_bank_connection_with_bank_code(arg(args, "connector")?, arg(args, "bank_code")?, arg(args, "display_name")?, arg(args, "login_name")?)?),
         "vault.add_fints_connection" => reply(bridge.vault(handle)?.add_fints_connection(arg(args, "blz")?, arg(args, "url")?, arg(args, "display_name")?, arg(args, "login_name")?, arg(args, "tan_medium")?)?),

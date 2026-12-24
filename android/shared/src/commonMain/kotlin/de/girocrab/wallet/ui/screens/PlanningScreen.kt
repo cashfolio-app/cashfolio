@@ -46,8 +46,12 @@ import de.girocrab.wallet.core.DailyBalance
 import de.girocrab.wallet.core.PlannedPayment
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.model.categoryLabel
+import de.girocrab.wallet.model.recordLabel
+import de.girocrab.wallet.platform.inSentence
 import de.girocrab.wallet.platform.plusDays
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
@@ -79,7 +83,7 @@ fun PlanningScreen(
                 selected = selectedSection == 1,
                 onClick = { selectedSection = 1 },
                 shape = SegmentedButtonDefaults.itemShape(1, 2),
-                label = { Text("Payments") },
+                label = { Text(tr("Payments", "Zahlungen")) },
             )
         }
 
@@ -119,7 +123,7 @@ private fun BudgetsTabContent(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Tap a budget for details",
+                        text = tr("Tap a budget for details", "Für Details antippen"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -130,7 +134,7 @@ private fun BudgetsTabContent(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New budget", maxLines = 1, softWrap = false)
+                    Text(tr("New budget", "Neues Budget"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -149,13 +153,13 @@ private fun BudgetsTabContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "No budgets yet",
+                            text = tr("No budgets yet", "Noch keine Budgets"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Set a limit for groceries, eating out or anything else, and see how much is left.",
+                            text = tr("Set a limit for groceries, eating out or anything else, and see how much is left.", "Leg fest, wie viel du zum Beispiel für Lebensmittel oder Restaurants ausgeben willst, und sieh, was noch übrig ist."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -168,9 +172,9 @@ private fun BudgetsTabContent(
                 val statusColor = statusColor(budget.trackStatus)
                 val scopeParts = buildList {
                     add(budget.period.label)
-                    if (budget.categoryIds.isNotEmpty()) add("${budget.categoryIds.size} ${if (budget.categoryIds.size == 1) "category" else "categories"}")
-                    if (budget.accountIds.isNotEmpty()) add("${budget.accountIds.size} ${if (budget.accountIds.size == 1) "account" else "accounts"}")
-                    if (budget.tagIds.isNotEmpty()) add("${budget.tagIds.size} ${if (budget.tagIds.size == 1) "label" else "labels"}")
+                    if (budget.categoryIds.isNotEmpty()) add("${budget.categoryIds.size} ${if (budget.categoryIds.size == 1) tr("category", "Kategorie") else tr("categories", "Kategorien")}")
+                    if (budget.accountIds.isNotEmpty()) add("${budget.accountIds.size} ${if (budget.accountIds.size == 1) tr("account", "Konto") else tr("accounts", "Konten")}")
+                    if (budget.tagIds.isNotEmpty()) add("${budget.tagIds.size} ${if (budget.tagIds.size == 1) tr("label", "Label") else tr("labels", "Labels")}")
                 }
 
                 Card(
@@ -207,7 +211,7 @@ private fun BudgetsTabContent(
                                 )
                             }
                             Text(
-                                text = "${budget.percent.toInt()}%",
+                                text = "${budget.percent.toInt()}" + tr("%", " %"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = statusColor,
@@ -228,15 +232,15 @@ private fun BudgetsTabContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Spent: ${formatMoney(budget.spentCents, budget.currency, state.privacyMode)}",
+                                text = tr("Spent: ${formatMoney(budget.spentCents, budget.currency, state.privacyMode)}", "Ausgegeben: ${formatMoney(budget.spentCents, budget.currency, state.privacyMode)}"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = if (budget.remainingCents >= 0) {
-                                    "${formatMoney(budget.remainingCents, budget.currency, state.privacyMode)} left of ${formatMoney(budget.amountCents, budget.currency, state.privacyMode)}"
+                                    tr("${formatMoney(budget.remainingCents, budget.currency, state.privacyMode)} left of ${formatMoney(budget.amountCents, budget.currency, state.privacyMode)}", "Noch ${formatMoney(budget.remainingCents, budget.currency, state.privacyMode)} von ${formatMoney(budget.amountCents, budget.currency, state.privacyMode)}")
                                 } else {
-                                    "Over by ${formatMoney(-budget.remainingCents, budget.currency, state.privacyMode)}"
+                                    tr("Over by ${formatMoney(-budget.remainingCents, budget.currency, state.privacyMode)}", "${formatMoney(-budget.remainingCents, budget.currency, state.privacyMode)} zu viel")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -261,7 +265,7 @@ private fun PlannedTabContent(state: WalletUiState) {
             item { ForecastCard(state) }
             item {
                 Text(
-                    text = "Coming up",
+                    text = tr("Coming up", "Demnächst"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,10 +278,10 @@ private fun PlannedTabContent(state: WalletUiState) {
                 val shown = if (showAll || soon.isEmpty()) sorted else soon
                 PaymentList {
                     shown.forEach { p ->
-                        PaymentRow(p.counterparty.ifBlank { p.purpose }, "${formatShortDate(p.date)} · ${p.accountName}", p.amountCents, state)
+                        PaymentRow(recordLabel(p.counterparty.ifBlank { p.purpose }), "${formatShortDate(p.date)} · ${p.accountName}", p.amountCents, state)
                     }
                     if (shown.size < sorted.size || showAll) {
-                        TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Only the next 30 days" else "Show later payments") }
+                        TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) tr("Only the next 30 days", "Nur die nächsten 30 Tage") else tr("Show later payments", "Spätere Zahlungen zeigen")) }
                     }
                 }
             }
@@ -286,7 +290,7 @@ private fun PlannedTabContent(state: WalletUiState) {
         if (state.recurringSeries.isNotEmpty()) {
             item {
                 Text(
-                    text = "Repeats regularly",
+                    text = tr("Repeats regularly", "Kommt regelmäßig"),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -296,7 +300,7 @@ private fun PlannedTabContent(state: WalletUiState) {
                 PaymentList {
                     state.recurringSeries.forEach { rec ->
                         val rhythm = rec.interval.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
-                        PaymentRow(rec.name, listOf(rhythm, rec.categoryName).filter { it.isNotBlank() }.joinToString(" · "), rec.amountCents, state)
+                        PaymentRow(rec.name, listOf(rhythm, categoryLabel(rec.categoryName)).filter { it.isNotBlank() }.joinToString(" · "), rec.amountCents, state)
                     }
                 }
             }
@@ -315,10 +319,10 @@ private fun PlannedTabContent(state: WalletUiState) {
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("No upcoming payments detected yet", fontWeight = FontWeight.SemiBold)
+                        Text(tr("No upcoming payments detected yet", "Noch keine anstehenden Zahlungen erkannt"), fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Standing orders and recurring subscriptions appear here automatically.",
+                            text = tr("Standing orders and recurring subscriptions appear here automatically.", "Daueraufträge und Abos erscheinen hier automatisch."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -354,7 +358,7 @@ private fun ForecastCard(state: WalletUiState) {
     val payments = state.plannedPayments.filter { it.accountId in ids && it.date > from && it.date <= until }
     val now = everyday.sumOf { it.balanceCents }
     val later = now + payments.sumOf { it.amountCents }
-    WalletDashboardCard(title = "In 30 days", subtitle = "Everyday accounts after the payments below") {
+    WalletDashboardCard(title = tr("In 30 days", "In 30 Tagen"), subtitle = tr("Everyday accounts after the payments below", "So viel bleibt nach den Zahlungen unten auf deinen Konten")) {
         BigAmount(
             formatMoney(later, state.primaryCurrency, state.privacyMode),
             if (later < 0L) WalletExpenseRed else MaterialTheme.colorScheme.onSurface,
@@ -362,13 +366,13 @@ private fun ForecastCard(state: WalletUiState) {
         val days = remember(now, payments) { balanceForecast(now, payments, 30) }
         days.firstOrNull { it.balanceCents < 0L }?.let {
             Text(
-                "Goes below zero on ${formatShortDate(it.date)}",
+                tr("Goes below zero on ${formatShortDate(it.date)}", "Ab ${inSentence(formatShortDate(it.date))} im Minus"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = WalletExpenseRed,
             )
         }
-        Hint("Now ${formatMoney(now, state.primaryCurrency, state.privacyMode)}. Everyday spending isn't included.")
+        Hint(tr("Now ${formatMoney(now, state.primaryCurrency, state.privacyMode)}. Everyday spending isn't included.", "Aktuell ${formatMoney(now, state.primaryCurrency, state.privacyMode)}. Alltägliche Ausgaben sind nicht eingerechnet."))
         Spacer(Modifier.height(10.dp))
         BalanceTrendChart(
             points = days,

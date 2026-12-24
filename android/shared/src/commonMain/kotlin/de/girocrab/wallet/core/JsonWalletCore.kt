@@ -20,6 +20,12 @@ class JsonWalletCore(private val transport: CoreTransport) : WalletCore {
     override fun fintsBuiltinProductIdAvailable(): Boolean =
         transport.request(0, "fints_builtin_product_id_available") {}.decode()
 
+    override fun setLanguage(code: String) {
+        transport.request(0, "set_language") {
+            arg("code", code)
+        }
+    }
+
 }
 
 private class JsonVault(private val transport: CoreTransport, private val handle: Long) : Vault {

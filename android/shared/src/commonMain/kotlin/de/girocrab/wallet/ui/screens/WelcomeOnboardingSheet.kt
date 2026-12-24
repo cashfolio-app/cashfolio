@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.girocrab.wallet.ui.components.FullScreenPage
 import de.girocrab.wallet.platform.rememberFilePicker
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
@@ -98,7 +99,7 @@ fun WelcomeOnboardingDialog(
             restorePassword = ""
             restoreError = null
         }.onFailure { e ->
-            restoreError = e.message ?: "Could not read file"
+            restoreError = e.message ?: tr("Could not read file", "Datei konnte nicht gelesen werden")
         }
     }
 
@@ -135,14 +136,14 @@ fun WelcomeOnboardingDialog(
                 Spacer(Modifier.height(16.dp))
 
                 Text(
-                    text = "Welcome to CashFolio",
+                    text = tr("Welcome to CashFolio", "Willkommen bei CashFolio"),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Private, encrypted personal finance — 100% on your device",
+                    text = tr("Private, encrypted personal finance — 100% on your device", "Deine Finanzen, privat und verschlüsselt auf deinem Gerät"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -157,29 +158,29 @@ fun WelcomeOnboardingDialog(
                     OnboardingOptionCard(
                         icon = Icons.Rounded.AccountBalance,
                         iconTint = WalletEmerald,
-                        title = "Connect your bank",
-                        subtitle = "Balances and records arrive by themselves",
+                        title = tr("Connect your bank", "Bank verbinden"),
+                        subtitle = tr("Balances and records arrive by themselves", "Kontostände und Buchungen kommen von selbst"),
                         onClick = onConnectBank,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.SwapHoriz,
                         iconTint = WalletTransferBlue,
-                        title = "Import from another app",
-                        subtitle = "Wallet by BudgetBakers or a CSV file",
+                        title = tr("Import from another app", "Aus anderer App importieren"),
+                        subtitle = tr("Wallet by BudgetBakers or a CSV file", "Wallet von BudgetBakers oder CSV-Datei"),
                         onClick = onMigrateFromWallet,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         iconTint = WalletAmber,
-                        title = "Start by hand",
-                        subtitle = "Add accounts and records yourself",
+                        title = tr("Start by hand", "Selbst eintragen"),
+                        subtitle = tr("Add accounts and records yourself", "Konten und Buchungen von Hand anlegen"),
                         onClick = onStartManually,
                     )
                     OnboardingOptionCard(
                         icon = Icons.Rounded.Backup,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        title = "Restore a backup",
-                        subtitle = "Continue with your CashFolio data",
+                        title = tr("Restore a backup", "Backup wiederherstellen"),
+                        subtitle = tr("Continue with your CashFolio data", "Mit deinen CashFolio-Daten weitermachen"),
                         onClick = {
                             pickRestoreLauncher.launch()
                         },
@@ -201,7 +202,7 @@ fun WelcomeOnboardingDialog(
 
                 TextButton(onClick = onSkip) {
                     Text(
-                        text = "Skip for now",
+                        text = tr("Skip for now", "Später"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -219,18 +220,18 @@ fun WelcomeOnboardingDialog(
                     restoreError = null
                 }
             },
-            title = { Text("Restore a backup", fontWeight = FontWeight.Bold) },
+            title = { Text(tr("Restore a backup", "Backup wiederherstellen"), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter the password for ${pendingRestoreName ?: "backup.sqlite"}.",
+                        text = tr("Enter the password for ${pendingRestoreName ?: "backup.sqlite"}.", "Gib das Passwort für ${pendingRestoreName ?: "backup.sqlite"} ein."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = restorePassword,
                         onValueChange = { restorePassword = it },
-                        label = { Text("Backup Password") },
+                        label = { Text(tr("Backup Password", "Passwort des Backups")) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
@@ -257,7 +258,7 @@ fun WelcomeOnboardingDialog(
                         restoreError = null
                     },
                     enabled = !restoreBusy,
-                ) { Text("Cancel") }
+                ) { Text(tr("Cancel", "Abbrechen")) }
             },
             confirmButton = {
                 Button(
@@ -272,7 +273,7 @@ fun WelcomeOnboardingDialog(
                                 restorePassword = ""
                                 onSkip()
                             }.onFailure { e ->
-                                restoreError = e.message ?: "Restore failed"
+                                restoreError = e.message ?: tr("Restore failed", "Wiederherstellen fehlgeschlagen")
                             }
                         }
                     },
@@ -285,7 +286,7 @@ fun WelcomeOnboardingDialog(
                             color = Color.White,
                         )
                     } else {
-                        Text("Restore")
+                        Text(tr("Restore", "Wiederherstellen"))
                     }
                 }
             },
@@ -379,21 +380,21 @@ fun WalletMigrationSheet(
     val pickCsvLauncher = rememberFilePicker(
         onPicking = {
             isImportingCsv = true
-            csvStatus = "Reading CSV file…"
+            csvStatus = tr("Reading CSV file…", "CSV-Datei wird gelesen …")
             csvIsError = false
         },
     ) { picked ->
         picked.onSuccess { file ->
-            csvStatus = "Importing ${file.name}…"
+            csvStatus = tr("Importing ${file.name}…", "${file.name} wird importiert …")
             onImportCsv(file.bytes, file.name) { summary ->
                 isImportingCsv = false
-                csvIsError = summary.startsWith("Import failed", ignoreCase = true)
+                csvIsError = summary.startsWith(tr("Import failed", "Import fehlgeschlagen"), ignoreCase = true)
                 csvStatus = summary
             }
         }.onFailure { e ->
             isImportingCsv = false
             csvIsError = true
-            csvStatus = "Could not read CSV: ${e.message}"
+            csvStatus = tr("Could not read CSV: ${e.message}", "CSV-Datei konnte nicht gelesen werden: ${e.message}")
         }
     }
 
@@ -425,7 +426,7 @@ fun WalletMigrationSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Import from another app",
+                        text = tr("Import from another app", "Aus anderer App importieren"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -461,13 +462,13 @@ fun WalletMigrationSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Everything from Wallet (needs Wallet Premium)",
+                            text = tr("Everything from Wallet (needs Wallet Premium)", "Alles aus Wallet (mit Wallet Premium)"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     Text(
-                        text = "Brings accounts, balances, categories, labels and transfers. In the Wallet web app, open Settings, then API, create a token and paste it here.",
+                        text = tr("Brings accounts, balances, categories, labels and transfers. In the Wallet web app, open Settings, then API, create a token and paste it here.", "Übernimmt Konten, Kontostände, Kategorien, Labels und Umbuchungen. Öffne in der Web-App von Wallet die Einstellungen, dann „API“, erstelle einen Token und füge ihn hier ein."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -487,7 +488,7 @@ fun WalletMigrationSheet(
                             IconButton(onClick = { showToken = !showToken }) {
                                 Icon(
                                     imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showToken) "Hide token" else "Show token",
+                                    contentDescription = if (showToken) tr("Hide token", "Token ausblenden") else tr("Show token", "Token anzeigen"),
                                 )
                             }
                         },
@@ -512,7 +513,7 @@ fun WalletMigrationSheet(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "The token is not saved.",
+                            text = tr("The token is not saved.", "Der Token wird nicht gespeichert."),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -522,7 +523,7 @@ fun WalletMigrationSheet(
                         onClick = {
                             val tokenCopy = apiToken.trim()
                             isImportingApi = true
-                            apiProgressText = "Connecting to BudgetBakers…"
+                            apiProgressText = tr("Connecting to BudgetBakers…", "Verbindung zu BudgetBakers …")
                             apiResultSuccess = null
                             apiResultError = null
                             onImportApi(
@@ -535,7 +536,7 @@ fun WalletMigrationSheet(
                                     result.onSuccess { summary ->
                                         apiResultSuccess = summary
                                     }.onFailure { err ->
-                                        apiResultError = err.message ?: "Import failed"
+                                        apiResultError = err.message ?: tr("Import failed", "Import fehlgeschlagen")
                                     }
                                 },
                             )
@@ -552,9 +553,9 @@ fun WalletMigrationSheet(
                                 color = Color.White,
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(apiProgressText ?: "Importing…", fontWeight = FontWeight.SemiBold)
+                            Text(apiProgressText ?: tr("Importing…", "Wird importiert …"), fontWeight = FontWeight.SemiBold)
                         } else {
-                            Text("Import everything", fontWeight = FontWeight.Bold)
+                            Text(tr("Import everything", "Alles importieren"), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -616,18 +617,18 @@ fun WalletMigrationSheet(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Records from a Wallet CSV file",
+                            text = tr("Records from a Wallet CSV file", "Buchungen aus einer CSV-Datei von Wallet"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                     Text(
-                        text = "Export your records in Wallet and choose the file here. This also works without Premium.",
+                        text = tr("Export your records in Wallet and choose the file here. This also works without Premium.", "Exportiere deine Buchungen in Wallet und wähl die Datei hier aus. Das geht auch ohne Premium."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "The file has no starting balances, budgets, planned payments or investments. You can set the starting balance when you edit an account.",
+                        text = tr("The file has no starting balances, budgets, planned payments or investments. You can set the starting balance when you edit an account.", "Anfangssalden, Budgets, geplante Zahlungen und Geldanlagen fehlen in der Datei. Den Anfangssaldo kannst du beim Bearbeiten eines Kontos eintragen."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -642,11 +643,11 @@ fun WalletMigrationSheet(
                         if (isImportingCsv) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(csvStatus ?: "Importing CSV…")
+                            Text(csvStatus ?: tr("Importing CSV…", "CSV-Datei wird importiert …"))
                         } else {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Choose the file", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Choose the file", "Datei wählen"), fontWeight = FontWeight.SemiBold)
                         }
                     }
                     if (!isImportingCsv && csvStatus != null) {
@@ -666,7 +667,7 @@ fun WalletMigrationSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Done", fontWeight = FontWeight.Bold)
+                    Text(tr("Done", "Fertig"), fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -675,5 +676,5 @@ fun WalletMigrationSheet(
     }
 }
 
-internal const val NOT_AFFILIATED =
-    "CashFolio is an independent app and not affiliated with BudgetBakers. \"Wallet\" is their product; the name is only used to describe the import."
+internal val NOT_AFFILIATED: String get() =
+    tr("CashFolio is an independent app and not affiliated with BudgetBakers. \"Wallet\" is their product; the name is only used to describe the import.", "CashFolio ist eine unabhängige App und steht in keiner Verbindung zu BudgetBakers. „Wallet“ ist deren Produkt, der Name beschreibt hier nur den Import.")

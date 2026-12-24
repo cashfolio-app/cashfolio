@@ -33,6 +33,8 @@ import de.girocrab.wallet.core.PlannedPayment
 import de.girocrab.wallet.core.RecurrenceInterval
 import de.girocrab.wallet.core.RecurringSeries
 import de.girocrab.wallet.core.RecurringSource
+import de.girocrab.wallet.model.categoryLabel
+import de.girocrab.wallet.platform.tr
 import kotlinx.datetime.LocalDate
 import kotlin.math.roundToLong
 
@@ -41,6 +43,8 @@ import kotlin.math.roundToLong
  * Uses only pure Kotlin UniFFI data classes — never touches native .so or real user data.
  */
 object StoreScreenshotFixtures {
+
+    private const val GIRO = "Girokonto"
 
     const val ACCOUNT_GIRO_ID = 1L
     const val ACCOUNT_TAGESGELD_ID = 2L
@@ -67,8 +71,8 @@ object StoreScreenshotFixtures {
         val accounts = listOf(
             makeAccount(
                 id = ACCOUNT_GIRO_ID,
-                name = "ING Girokonto",
-                bankName = "ING-DiBa",
+                name = GIRO,
+                bankName = "Musterbank",
                 iban = "DE89 5001 0517 5407 3249 31",
                 kind = AccountKind.CHECKING,
                 balanceCents = 4_280_50L,
@@ -78,8 +82,8 @@ object StoreScreenshotFixtures {
             ),
             makeAccount(
                 id = ACCOUNT_TAGESGELD_ID,
-                name = "Tagesgeld",
-                bankName = "ING-DiBa",
+                name = tr("Savings", "Tagesgeld"),
+                bankName = "Musterbank",
                 iban = "DE44 5001 0517 5407 8812 04",
                 kind = AccountKind.SAVINGS,
                 balanceCents = 12_450_00L,
@@ -89,8 +93,8 @@ object StoreScreenshotFixtures {
             ),
             makeAccount(
                 id = ACCOUNT_ETF_ID,
-                name = "ETF Depot",
-                bankName = "Scalable Broker",
+                name = "ETF-Depot",
+                bankName = "Musterbank",
                 iban = "DE12 5001 0517 5407 9920 11",
                 kind = AccountKind.BROKERAGE,
                 balanceCents = 18_640_00L,
@@ -100,7 +104,7 @@ object StoreScreenshotFixtures {
             ),
             makeAccount(
                 id = ACCOUNT_CASH_ID,
-                name = "Cash",
+                name = tr("Cash", "Bargeld"),
                 bankName = "Wallet",
                 iban = "",
                 kind = AccountKind.CASH,
@@ -113,13 +117,13 @@ object StoreScreenshotFixtures {
 
         val categories = listOf(
             makeCategory(CAT_GROCERIES_ID, "Groceries", "cart.fill", "#43A047", 0, -286_40L, 450_00L, CategoryRole.CONSUMPTION),
-            makeCategory(CAT_HOUSING_ID, "Housing", "house.fill", "#5C6BC0", 1, -1_180_00L, null, CategoryRole.CONSUMPTION),
-            makeCategory(CAT_DINING_ID, "Dining Out", "fork.knife", "#FB8C00", 2, -142_80L, 200_00L, CategoryRole.CONSUMPTION),
-            makeCategory(CAT_MOBILITY_ID, "Mobility", "tram.fill", "#00ACC1", 3, -89_50L, 150_00L, CategoryRole.CONSUMPTION),
+            makeCategory(CAT_HOUSING_ID, "Home", "house.fill", "#5C6BC0", 1, -1_180_00L, null, CategoryRole.CONSUMPTION),
+            makeCategory(CAT_DINING_ID, "Eating out", "fork.knife", "#FB8C00", 2, -142_80L, 200_00L, CategoryRole.CONSUMPTION),
+            makeCategory(CAT_MOBILITY_ID, "Getting around", "tram.fill", "#00ACC1", 3, -89_50L, 150_00L, CategoryRole.CONSUMPTION),
             makeCategory(CAT_SHOPPING_ID, "Shopping", "bag.fill", "#EC407A", 4, -124_90L, null, CategoryRole.CONSUMPTION),
             makeCategory(CAT_SALARY_ID, "Salary", "banknote.fill", "#00A86B", 5, 3_650_00L, null, CategoryRole.SALARY),
-            makeCategory(CAT_LEISURE_ID, "Leisure", "sparkles", "#8E24AA", 6, -118_00L, 180_00L, CategoryRole.CONSUMPTION),
-            makeCategory(CAT_SUBSCRIPTIONS_ID, "Subscriptions", "repeat", "#3949AB", 7, -54_90L, null, CategoryRole.CONSUMPTION),
+            makeCategory(CAT_LEISURE_ID, "Free time", "sparkles", "#8E24AA", 6, -118_00L, 180_00L, CategoryRole.CONSUMPTION),
+            makeCategory(CAT_SUBSCRIPTIONS_ID, "Streaming", "repeat", "#3949AB", 7, -54_90L, null, CategoryRole.CONSUMPTION),
         )
 
         val bookings = buildBookings()
@@ -127,19 +131,19 @@ object StoreScreenshotFixtures {
 
         val spendingTotal = 1_996_50L
         val spendingByCategory = listOf(
-            CategorySpending(CAT_HOUSING_ID, "Housing", "#5C6BC0", "house.fill", 1_180_00L, 1_180_00f / spendingTotal),
-            CategorySpending(CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", 286_40L, 286_40f / spendingTotal),
-            CategorySpending(CAT_DINING_ID, "Dining Out", "#FB8C00", "fork.knife", 142_80L, 142_80f / spendingTotal),
-            CategorySpending(CAT_SHOPPING_ID, "Shopping", "#EC407A", "bag.fill", 124_90L, 124_90f / spendingTotal),
-            CategorySpending(CAT_LEISURE_ID, "Leisure", "#8E24AA", "sparkles", 118_00L, 118_00f / spendingTotal),
-            CategorySpending(CAT_MOBILITY_ID, "Mobility", "#00ACC1", "tram.fill", 89_50L, 89_50f / spendingTotal),
-            CategorySpending(CAT_SUBSCRIPTIONS_ID, "Subscriptions", "#3949AB", "repeat", 54_90L, 54_90f / spendingTotal),
+            CategorySpending(CAT_HOUSING_ID, categoryLabel("Home"), "#5C6BC0", "house.fill", 1_180_00L, 1_180_00f / spendingTotal),
+            CategorySpending(CAT_GROCERIES_ID, categoryLabel("Groceries"), "#43A047", "cart.fill", 286_40L, 286_40f / spendingTotal),
+            CategorySpending(CAT_DINING_ID, categoryLabel("Eating out"), "#FB8C00", "fork.knife", 142_80L, 142_80f / spendingTotal),
+            CategorySpending(CAT_SHOPPING_ID, categoryLabel("Shopping"), "#EC407A", "bag.fill", 124_90L, 124_90f / spendingTotal),
+            CategorySpending(CAT_LEISURE_ID, categoryLabel("Free time"), "#8E24AA", "sparkles", 118_00L, 118_00f / spendingTotal),
+            CategorySpending(CAT_MOBILITY_ID, categoryLabel("Getting around"), "#00ACC1", "tram.fill", 89_50L, 89_50f / spendingTotal),
+            CategorySpending(CAT_SUBSCRIPTIONS_ID, categoryLabel("Streaming"), "#3949AB", "repeat", 54_90L, 54_90f / spendingTotal),
         )
 
         val walletBudgets = listOf(
             WalletBudgetStatus(
                 id = "budget-groceries",
-                name = "Groceries",
+                name = categoryLabel("Groceries"),
                 period = BudgetPeriod.MONTHLY,
                 amountCents = 450_00L,
                 currency = "EUR",
@@ -147,38 +151,38 @@ object StoreScreenshotFixtures {
                 notifyTrendingOver = true,
                 notifyOverBudget = true,
                 spentCents = 286_40L,
-                periodLabel = "Apr 1 — Today",
+                periodLabel = tr("1 Apr – Today", "1. Apr – heute"),
             ),
             WalletBudgetStatus(
                 id = "budget-dining",
-                name = "Dining Out",
+                name = categoryLabel("Eating out"),
                 period = BudgetPeriod.MONTHLY,
                 amountCents = 200_00L,
                 currency = "EUR",
                 categoryIds = setOf(CAT_DINING_ID),
                 notifyTrendingOver = true,
                 spentCents = 142_80L,
-                periodLabel = "Apr 1 — Today",
+                periodLabel = tr("1 Apr – Today", "1. Apr – heute"),
             ),
             WalletBudgetStatus(
                 id = "budget-mobility",
-                name = "Mobility",
+                name = categoryLabel("Getting around"),
                 period = BudgetPeriod.MONTHLY,
                 amountCents = 150_00L,
                 currency = "EUR",
                 categoryIds = setOf(CAT_MOBILITY_ID),
                 spentCents = 89_50L,
-                periodLabel = "Apr 1 — Today",
+                periodLabel = tr("1 Apr – Today", "1. Apr – heute"),
             ),
             WalletBudgetStatus(
                 id = "budget-leisure",
-                name = "Leisure",
+                name = categoryLabel("Free time"),
                 period = BudgetPeriod.MONTHLY,
                 amountCents = 180_00L,
                 currency = "EUR",
                 categoryIds = setOf(CAT_LEISURE_ID),
                 spentCents = 118_00L,
-                periodLabel = "Apr 1 — Today",
+                periodLabel = tr("1 Apr – Today", "1. Apr – heute"),
             ),
         )
 
@@ -271,7 +275,7 @@ object StoreScreenshotFixtures {
                 id = "plan-rent",
                 kind = PlannedKind.STANDING_ORDER,
                 accountId = ACCOUNT_GIRO_ID,
-                accountName = "ING Girokonto",
+                accountName = GIRO,
                 date = "2026-05-01",
                 counterparty = "Hausverwaltung Bergmann",
                 counterpartyIban = "DE21 7002 0270 0015 4421 09",
@@ -284,9 +288,9 @@ object StoreScreenshotFixtures {
                 id = "plan-etf",
                 kind = PlannedKind.STANDING_ORDER,
                 accountId = ACCOUNT_GIRO_ID,
-                accountName = "ING Girokonto",
+                accountName = GIRO,
                 date = "2026-05-02",
-                counterparty = "Scalable ETF Sparplan",
+                counterparty = "ETF-Sparplan",
                 counterpartyIban = "DE12 5001 0517 5407 9920 11",
                 amountCents = -500_00L,
                 purpose = "MSCI World & FTSE All-World",
@@ -300,7 +304,7 @@ object StoreScreenshotFixtures {
                 seriesKey = "rec-salary",
                 baseKey = "salary",
                 amountSpecific = false,
-                name = "TechWorks GmbH Salary",
+                name = tr("TechWorks salary", "Gehalt TechWorks"),
                 categoryName = "Salary",
                 categorySymbol = "banknote.fill",
                 merchantDomain = null,
@@ -319,7 +323,7 @@ object StoreScreenshotFixtures {
                 baseKey = "electricity",
                 amountSpecific = false,
                 name = "Naturstrom Ökostrom",
-                categoryName = "Housing",
+                categoryName = "Home",
                 categorySymbol = "house.fill",
                 merchantDomain = "naturstrom.de",
                 accountId = ACCOUNT_GIRO_ID,
@@ -337,7 +341,7 @@ object StoreScreenshotFixtures {
                 baseKey = "spotify",
                 amountSpecific = true,
                 name = "Spotify Duo",
-                categoryName = "Subscriptions",
+                categoryName = "Streaming",
                 categorySymbol = "repeat",
                 merchantDomain = "spotify.com",
                 accountId = ACCOUNT_GIRO_ID,
@@ -411,23 +415,23 @@ object StoreScreenshotFixtures {
 
         val trendBars = listOf(
             BudgetPeriodBar("Nov", 418_00L, 450_00L, BudgetTrackStatus.ON_TRACK),
-            BudgetPeriodBar("Dec", 486_00L, 450_00L, BudgetTrackStatus.OVER_BUDGET),
+            BudgetPeriodBar(tr("Dec", "Dez"), 486_00L, 450_00L, BudgetTrackStatus.OVER_BUDGET),
             BudgetPeriodBar("Jan", 394_00L, 450_00L, BudgetTrackStatus.ON_TRACK),
             BudgetPeriodBar("Feb", 412_00L, 450_00L, BudgetTrackStatus.ON_TRACK),
-            BudgetPeriodBar("Mar", 438_00L, 450_00L, BudgetTrackStatus.ON_TRACK),
+            BudgetPeriodBar(tr("Mar", "Mär"), 438_00L, 450_00L, BudgetTrackStatus.ON_TRACK),
             BudgetPeriodBar("Apr", 286_40L, 450_00L, BudgetTrackStatus.ON_TRACK),
         )
 
         val categorySlices = listOf(
-            CategorySpending(CAT_GROCERIES_ID, "Supermarket", "#43A047", "cart.fill", 198_20L, 0.692f),
-            CategorySpending(null, "Organic & Bakery", "#66BB6A", "cart.fill", 56_40L, 0.197f),
-            CategorySpending(null, "Weekly Market", "#26A69A", "cart.fill", 31_80L, 0.111f),
+            CategorySpending(CAT_GROCERIES_ID, tr("Supermarket", "Supermarkt"), "#43A047", "cart.fill", 198_20L, 0.692f),
+            CategorySpending(null, tr("Organic & bakery", "Bio & Bäckerei"), "#66BB6A", "cart.fill", 56_40L, 0.197f),
+            CategorySpending(null, tr("Market", "Wochenmarkt"), "#26A69A", "cart.fill", 31_80L, 0.111f),
         )
 
         return BudgetAnalysisSnapshot(
             periodStartIso = "2026-04-01",
             periodEndIso = "2026-04-30",
-            periodLabel = "Apr 1 — Today",
+            periodLabel = tr("1 Apr – Today", "1. Apr – heute"),
             statusDateIso = "2026-04-18",
             daysElapsed = 18,
             totalDays = 30,
@@ -449,17 +453,17 @@ object StoreScreenshotFixtures {
     }
 
     private fun buildBookings(): List<Booking> = listOf(
-        makeBooking(10L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-18", -38_30L, "REWE Markt", "Weekly groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(11L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-17", -29_50L, "Café Mitte", "Lunch with team", CAT_DINING_ID, "Dining Out", "#FB8C00", "fork.knife", MerchantKind.RESTAURANT),
-        makeBooking(12L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-15", -43_30L, "Alnatura Bio", "Organic groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(13L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-14", -49_00L, "Deutsche Bahn", "Deutschlandticket", CAT_MOBILITY_ID, "Mobility", "#00ACC1", "tram.fill", MerchantKind.MOBILITY),
-        makeBooking(14L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-12", -48_60L, "EDEKA Center", "Groceries & bakery", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(15L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-12", -14_99L, "Spotify Duo", "Monthly subscription", CAT_SUBSCRIPTIONS_ID, "Subscriptions", "#3949AB", "repeat", MerchantKind.STREAMING),
-        makeBooking(16L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-09", -43_30L, "REWE Markt", "Groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(17L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-06", -54_50L, "EDEKA Center", "Weekend groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(18L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-03", -58_40L, "Alnatura Bio", "Groceries & market", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
-        makeBooking(19L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-02", -1_180_00L, "Hausverwaltung Bergmann", "Warmmiete April", CAT_HOUSING_ID, "Housing", "#5C6BC0", "house.fill", MerchantKind.UNKNOWN),
-        makeBooking(20L, ACCOUNT_GIRO_ID, "ING Girokonto", "2026-04-01", 3_650_00L, "TechWorks GmbH", "Gehalt April 2026", CAT_SALARY_ID, "Salary", "#00A86B", "banknote.fill", MerchantKind.UNKNOWN, isSalary = true, flow = FlowKind.INCOME),
+        makeBooking(10L, ACCOUNT_GIRO_ID, GIRO, "2026-04-18", -38_30L, "REWE Markt", "Weekly groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(11L, ACCOUNT_GIRO_ID, GIRO, "2026-04-17", -29_50L, "Café Mitte", "Lunch with team", CAT_DINING_ID, "Eating out", "#FB8C00", "fork.knife", MerchantKind.RESTAURANT),
+        makeBooking(12L, ACCOUNT_GIRO_ID, GIRO, "2026-04-15", -43_30L, "Alnatura Bio", "Organic groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(13L, ACCOUNT_GIRO_ID, GIRO, "2026-04-14", -49_00L, "Deutsche Bahn", "Deutschlandticket", CAT_MOBILITY_ID, "Getting around", "#00ACC1", "tram.fill", MerchantKind.MOBILITY),
+        makeBooking(14L, ACCOUNT_GIRO_ID, GIRO, "2026-04-12", -48_60L, "EDEKA Center", "Groceries & bakery", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(15L, ACCOUNT_GIRO_ID, GIRO, "2026-04-12", -14_99L, "Spotify Duo", "Monthly subscription", CAT_SUBSCRIPTIONS_ID, "Streaming", "#3949AB", "repeat", MerchantKind.STREAMING),
+        makeBooking(16L, ACCOUNT_GIRO_ID, GIRO, "2026-04-09", -43_30L, "REWE Markt", "Groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(17L, ACCOUNT_GIRO_ID, GIRO, "2026-04-06", -54_50L, "EDEKA Center", "Weekend groceries", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(18L, ACCOUNT_GIRO_ID, GIRO, "2026-04-03", -58_40L, "Alnatura Bio", "Groceries & market", CAT_GROCERIES_ID, "Groceries", "#43A047", "cart.fill", MerchantKind.SUPERMARKET),
+        makeBooking(19L, ACCOUNT_GIRO_ID, GIRO, "2026-04-02", -1_180_00L, "Hausverwaltung Bergmann", "Warmmiete April", CAT_HOUSING_ID, "Home", "#5C6BC0", "house.fill", MerchantKind.UNKNOWN),
+        makeBooking(20L, ACCOUNT_GIRO_ID, GIRO, "2026-04-01", 3_650_00L, "TechWorks GmbH", "Gehalt April 2026", CAT_SALARY_ID, "Salary", "#00A86B", "banknote.fill", MerchantKind.UNKNOWN, isSalary = true, flow = FlowKind.INCOME),
     )
 
     private fun buildDailyBalances(days: Int, endBalanceCents: Long): List<DailyBalance> {

@@ -49,16 +49,21 @@ fun localDateTime(epochSeconds: Long): LocalDateTime =
 
 fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-/** English names, as everywhere in the app: `JANUARY` → `Jan`. */
-val Month.shortName: String get() = name.take(3).titleCase()
-val Month.fullName: String get() = name.titleCase()
-val DayOfWeek.shortName: String get() = name.take(3).titleCase()
+private val germanMonths = listOf(
+    "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember",
+)
+private val germanDays = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+/** `JANUARY` → `Jan`, in the language of the app. */
+val Month.shortName: String get() = tr(name.take(3).titleCase(), germanMonths[ordinal].take(3))
+val Month.fullName: String get() = tr(name.titleCase(), germanMonths[ordinal])
+val DayOfWeek.shortName: String get() = tr(name.take(3).titleCase(), germanDays[ordinal])
 
 private fun String.titleCase() = take(1) + drop(1).lowercase()
 
 /**
- * English date formatter for the pattern letters the app uses:
- * `d dd MMM MMMM yy yyyy EEE HH mm`. Everything else is copied.
+ * Date formatter for the pattern letters the app uses: `d dd MMM MMMM yy yyyy EEE HH mm`.
+ * Everything else is copied. In German the day gets its dot: `d MMM` → `3. Jan`.
  */
 class DatePattern(private val pattern: String) {
     fun format(date: LocalDate): String = format(date, null)
@@ -72,7 +77,7 @@ class DatePattern(private val pattern: String) {
             while (i + n < pattern.length && pattern[i + n] == c) n++
             append(
                 when {
-                    c == 'd' -> date.day.toString().padStart(n, '0')
+                    c == 'd' -> date.day.toString().padStart(n, '0') + if (isGerman && pattern.startsWith(" M", i + n)) "." else ""
                     c == 'M' && n == 3 -> date.month.shortName
                     c == 'M' && n == 4 -> date.month.fullName
                     c == 'E' && n <= 3 -> date.dayOfWeek.shortName

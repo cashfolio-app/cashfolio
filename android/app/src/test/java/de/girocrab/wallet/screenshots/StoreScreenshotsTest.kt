@@ -29,9 +29,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +44,11 @@ import androidx.compose.ui.unit.dp
 import de.girocrab.wallet.model.StatsTab
 import de.girocrab.wallet.model.WalletTab
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.platform.tr
+import de.girocrab.wallet.ui.components.IosTabBar
+import de.girocrab.wallet.ui.components.LocalIosStyle
+import de.girocrab.wallet.ui.components.TabItem
+import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.screens.BudgetDetailContent
 import de.girocrab.wallet.ui.screens.HomeScreen
 import de.girocrab.wallet.ui.screens.PlanningScreen
@@ -51,7 +56,9 @@ import de.girocrab.wallet.ui.screens.StatsScreen
 import de.girocrab.wallet.ui.screens.WalletBottomPeriodBar
 import de.girocrab.wallet.ui.theme.GiroWalletTheme
 import de.girocrab.wallet.ui.theme.WalletEmerald
-import org.junit.Assert.assertEquals
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,9 +66,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.io.FileOutputStream
-import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,21 +78,36 @@ class StoreScreenshotsTest {
     private data class ScreenshotSpec(
         val slug: String,
         val style: PosterStyle,
-        val headlineEn: String,
-        val subtitleEn: String,
-        val headlineDe: String,
-        val subtitleDe: String,
+        val headline: String,
+        val subtitle: String,
         val statusBarColor: Color = Color(0xFFF3F6F9),
         val content: @Composable () -> Unit,
     )
 
     @Test
-    fun generateStoreScreenshots() {
+    fun googlePlay() = generate(PosterFormat.ANDROID, listOf("en-US", "de-DE")) { fastlane("metadata/android/$it/images/phoneScreenshots") }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w430dp-h932dp-xxhdpi")
+    fun appStore() = generate(PosterFormat.IPHONE, listOf("de-DE")) { fastlane("screenshots/ios/$it") }
+
+    private fun generate(format: PosterFormat, languages: List<String>, folder: (String) -> File) {
         assumeTrue(
             "Skipping store screenshot generation unless -Dcashfolio.screenshots=true is set",
             java.lang.Boolean.getBoolean("cashfolio.screenshots"),
         )
+        for (language in languages) {
+            Locale.setDefault(Locale.forLanguageTag(language))
+            render(format, language, folder(language).apply { mkdirs() })
+        }
+    }
 
+    private var activeFrame by mutableStateOf<ScreenshotFrame?>(null)
+    private var contentSet = false
+
+    private class ScreenshotFrame(val key: String, val format: PosterFormat, val spec: ScreenshotSpec)
+
+    private fun render(format: PosterFormat, language: String, outDir: File) {
         val homeState = StoreScreenshotFixtures.buildBaseState(selectedTab = WalletTab.HOME)
         val statsState = StoreScreenshotFixtures.buildBaseState(
             selectedTab = WalletTab.STATS,
@@ -106,10 +125,8 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "1-Dashboard",
                 style = PosterStyle.Brand,
-                headlineEn = "All accounts.\nOne clear view.",
-                subtitleEn = "Checking, savings, ETFs & cash — 100% encrypted on your device.",
-                headlineDe = "Alle Konten.\nEin klarer Blick.",
-                subtitleDe = "Giro, Tagesgeld, ETFs & Bargeld — 100 % lokal verschlüsselt.",
+                headline = tr("All accounts.\nOne clear view.", "Alle Konten.\nEin klarer Blick."),
+                subtitle = tr("Bank accounts, savings, ETFs and cash, encrypted on your phone.", "Girokonto, Tagesgeld, ETFs und Bargeld, verschlüsselt auf deinem Handy."),
                 content = {
                     MockWalletAppShell(state = homeState) {
                         HomeScreen(
@@ -135,10 +152,8 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "2-Statistics",
                 style = PosterStyle.Brand,
-                headlineEn = "See where your\nmoney goes",
-                subtitleEn = "Spending, income and net worth in three clear views.",
-                headlineDe = "Sieh, wohin dein\nGeld geht",
-                subtitleDe = "Ausgaben, Einnahmen und Vermögen in drei klaren Ansichten.",
+                headline = tr("See where your\nmoney goes", "Sieh, wohin dein\nGeld geht"),
+                subtitle = tr("Spending, income and net worth at a glance.", "Ausgaben, Einnahmen und Vermögen auf einen Blick."),
                 content = {
                     MockWalletAppShell(state = statsState) {
                         StatsScreen(
@@ -151,10 +166,8 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "3-BudgetAnalysis",
                 style = PosterStyle.Paper,
-                headlineEn = "Smart budget\nforecasting",
-                subtitleEn = "See your daily pace, month-end projection and category split.",
-                headlineDe = "Smarte Budget-\nPrognosen",
-                subtitleDe = "Tagesdurchschnitt, Monatsprognose und Kategorien auf einen Blick.",
+                headline = tr("Will your budget\nlast the month?", "Reicht dein Budget\nbis zum Monatsende?"),
+                subtitle = tr("See what is left and what you can spend per day.", "Sieh, was übrig ist und was du pro Tag ausgeben kannst."),
                 statusBarColor = Color.White,
                 content = {
                     BudgetDetailContent(
@@ -173,10 +186,8 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "4-Planning",
                 style = PosterStyle.Paper,
-                headlineEn = "Stay ahead of\nmonthly bills",
-                subtitleEn = "Category budgets, standing orders and recurring payments in sync.",
-                headlineDe = "Budgets & Fixkosten\nim Griff",
-                subtitleDe = "Monatsbudgets, Daueraufträge und wiederkehrende Zahlungen.",
+                headline = tr("Budgets and bills\nunder control", "Budgets und Zahlungen\nim Griff"),
+                subtitle = tr("Set limits and see which payments are coming up.", "Setz dir Limits und sieh, was demnächst abgeht."),
                 content = {
                     MockWalletAppShell(state = planningState) {
                         PlanningScreen(
@@ -190,10 +201,8 @@ class StoreScreenshotsTest {
             ScreenshotSpec(
                 slug = "5-Portfolio",
                 style = PosterStyle.Brand,
-                headlineEn = "Live ETF &\nportfolio tracking",
-                subtitleEn = "Monitor your holdings, average buy price and real-time gains.",
-                headlineDe = "ETFs & Depot\nlive verfolgen",
-                subtitleDe = "Positionen, Einstandskurs und Performance direkt im Überblick.",
+                headline = tr("Your ETFs and stocks\nat a glance", "Deine ETFs und Aktien\nim Blick"),
+                subtitle = tr("Value, gains and losses of your investments in euros.", "Wert, Gewinn und Verlust deiner Anlagen in Euro."),
                 content = {
                     MockWalletAppShell(state = portfolioState, showFab = false) {
                         HomeScreen(
@@ -218,61 +227,34 @@ class StoreScreenshotsTest {
             ),
         )
 
-        val fastlaneRoot = resolveFastlaneAndroidDir()
-        val locales = listOf(
-            "en-US" to Locale.US,
-            "de-DE" to Locale.GERMANY,
-        )
-
-        data class RenderFrame(
-            val key: String,
-            val headline: String,
-            val subtitle: String,
-            val style: PosterStyle,
-            val statusBarColor: Color,
-            val content: @Composable () -> Unit,
-        )
-
-        var activeFrame by mutableStateOf<RenderFrame?>(null)
-        composeRule.setContent {
-            val frame = activeFrame ?: return@setContent
-            key(frame.key) {
-                GiroWalletTheme(darkTheme = false) {
-                    StorePoster(
-                        headline = frame.headline,
-                        subtitle = frame.subtitle,
-                        style = frame.style,
-                        statusBarColor = frame.statusBarColor,
-                        screen = frame.content,
-                    )
+        if (!contentSet) {
+            contentSet = true
+            composeRule.setContent {
+                val frame = activeFrame ?: return@setContent
+                key(frame.key) {
+                    CompositionLocalProvider(LocalIosStyle provides (frame.format == PosterFormat.IPHONE)) {
+                        GiroWalletTheme(darkTheme = false) {
+                            StorePoster(
+                                headline = frame.spec.headline,
+                                subtitle = frame.spec.subtitle,
+                                style = frame.spec.style,
+                                format = frame.format,
+                                statusBarColor = frame.spec.statusBarColor,
+                                screen = frame.spec.content,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        for ((localeDir, locale) in locales) {
-            Locale.setDefault(locale)
-            val outDir = File(fastlaneRoot, "$localeDir/images/phoneScreenshots").apply { mkdirs() }
-            for (spec in specs) {
-                val isGerman = localeDir.startsWith("de")
-                val outFile = File(outDir, "${spec.slug}.png")
-                activeFrame = RenderFrame(
-                    key = "$localeDir-${spec.slug}",
-                    headline = if (isGerman) spec.headlineDe else spec.headlineEn,
-                    subtitle = if (isGerman) spec.subtitleDe else spec.subtitleEn,
-                    style = spec.style,
-                    statusBarColor = spec.statusBarColor,
-                    content = spec.content,
-                )
-                composeRule.waitForIdle()
-
-                val bitmap = captureComposeBitmap(1080, 1920)
-                assertEquals("Expected 1080px width for ${outFile.name}", 1080, bitmap.width)
-                assertEquals("Expected 1920px height for ${outFile.name}", 1920, bitmap.height)
-
-                FileOutputStream(outFile).use { stream ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                }
-            }
+        for (spec in specs) {
+            composeRule.runOnIdle { activeFrame = ScreenshotFrame("$language-${spec.slug}", format, spec) }
+            composeRule.waitForIdle()
+            val bitmap = captureComposeBitmap(format.width * 3, format.height * 3)
+            // Without transparency, which the App Store does not accept
+            bitmap.setHasAlpha(false)
+            FileOutputStream(File(outDir, "${spec.slug}.png")).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
@@ -296,15 +278,8 @@ class StoreScreenshotsTest {
         return requireNotNull(result) { "Failed to capture bitmap from ComposeView" }
     }
 
-    private fun resolveFastlaneAndroidDir(): File {
-        val candidates = listOf(
-            File("../../fastlane/metadata/android"),
-            File("../fastlane/metadata/android"),
-            File("fastlane/metadata/android"),
-        )
-        return candidates.firstOrNull { it.exists() }
-            ?: File("../../fastlane/metadata/android").also { it.mkdirs() }
-    }
+    /** Tests run in android/app, the store files are at the top of the project. */
+    private fun fastlane(path: String) = File("../../fastlane/$path")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -325,9 +300,9 @@ private fun MockWalletAppShell(
                     Text(
                         text = when (state.selectedTab) {
                             WalletTab.HOME -> "CashFolio"
-                            WalletTab.RECORDS -> "Records"
-                            WalletTab.PLANNING -> "Planning"
-                            WalletTab.STATS -> "Statistics"
+                            WalletTab.RECORDS -> tr("Records", "Buchungen")
+                            WalletTab.PLANNING -> tr("Planning", "Planung")
+                            WalletTab.STATS -> tr("Statistics", "Statistik")
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -383,20 +358,27 @@ private fun MockWalletAppShell(
                         onOpenSheet = {},
                     )
                 }
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    WalletTab.entries.forEach { tab ->
-                        val icon = when (tab) {
-                            WalletTab.HOME -> Icons.Rounded.Home
-                            WalletTab.RECORDS -> Icons.Rounded.ReceiptLong
-                            WalletTab.PLANNING -> Icons.Rounded.CalendarMonth
-                            WalletTab.STATS -> Icons.Rounded.BarChart
+                val tabs = WalletTab.entries.map { tab ->
+                    val icon = when (tab) {
+                        WalletTab.HOME -> Icons.Rounded.Home
+                        WalletTab.RECORDS -> Icons.Rounded.ReceiptLong
+                        WalletTab.PLANNING -> Icons.Rounded.CalendarMonth
+                        WalletTab.STATS -> Icons.Rounded.BarChart
+                    }
+                    TabItem(tab.label, icon, state.selectedTab == tab) {}
+                }
+                if (LocalIosStyle.current) {
+                    IosTabBar(tabs)
+                } else {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        for (tab in tabs) {
+                            NavigationBarItem(
+                                selected = tab.selected,
+                                onClick = {},
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                            )
                         }
-                        NavigationBarItem(
-                            selected = state.selectedTab == tab,
-                            onClick = {},
-                            icon = { Icon(icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
                     }
                 }
             }

@@ -1,0 +1,27 @@
+# GitHub gives up on a job after 15 minutes without a free Mac, and that limit cannot be changed.
+# Such a job never ran a step, so it is simply started again, up to 5 times.
+name: Retry when no Mac was free
+on:
+  workflow_run:
+    workflows: [iOS, iOS TestFlight]
+    types: [completed]
+permissions:
+  actions: write
+  checks: read
+jobs:
+  retry:
+    if: contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          # Runs somebody stopped are left alone: only this message of GitHub counts
+          for job in $(gh api "$api/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion != "success" and (.steps | length) == 0) | .id'); do
+            if gh api "$api/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
+              gh run rerun "$RUN" --repo "$GITHUB_REPOSITORY" --failed
+              exit 0
+            fi
+          done

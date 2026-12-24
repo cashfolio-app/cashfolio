@@ -87,10 +87,12 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.Tag
 import de.girocrab.wallet.model.RecordType
+import de.girocrab.wallet.model.label
 import de.girocrab.wallet.platform.SystemBackHandler
 import de.girocrab.wallet.platform.minusDays
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.utcMillisToDate
 import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
@@ -224,10 +226,10 @@ fun QuickAddRecordSheet(
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = close, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Close", "Schließen"))
                     }
                     Spacer(Modifier.width(4.dp))
-                    Text("New record", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(tr("New record", "Neue Buchung"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(6.dp))
                 WalletSegmentedToggle(
@@ -266,7 +268,7 @@ fun QuickAddRecordSheet(
                             ) {
                                 if (amountText.isEmpty()) {
                                     Text(
-                                        text = "0.00",
+                                        text = tr("0.00", "0,00"),
                                         fontSize = 38.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -305,12 +307,12 @@ fun QuickAddRecordSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "No manual accounts yet",
+                                text = tr("No manual accounts yet", "Noch kein eigenes Konto"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Synced bank accounts update automatically from your bank. Create a Cash or manual account to record manual entries.",
+                                text = tr("Synced bank accounts update automatically from your bank. Create a Cash or manual account to record manual entries.", "Verbundene Bankkonten bekommen ihre Buchungen direkt von der Bank. Leg ein Bargeldkonto oder ein eigenes Konto an, um selbst etwas einzutragen."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -320,7 +322,7 @@ fun QuickAddRecordSheet(
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Create Cash / Manual Account")
+                                Text(tr("Create Cash / Manual Account", "Konto anlegen"))
                             }
                         }
                     }
@@ -337,12 +339,12 @@ fun QuickAddRecordSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "Add a 2nd account for transfers",
+                                    text = tr("Add a 2nd account for transfers", "Für Umbuchungen brauchst du ein zweites Konto"),
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(onClick = onCreateAccountClick) {
-                                    Text("+ Add")
+                                    Text(tr("+ Add", "+ Hinzufügen"))
                                 }
                             }
                         }
@@ -354,7 +356,7 @@ fun QuickAddRecordSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 AccountSelectorCard(
-                                    label = "From",
+                                    label = tr("From", "Von"),
                                     account = fromAccount,
                                     accountIndex = transferAccounts.indexOfFirst { it.id == fromAccount?.id }.coerceAtLeast(0),
                                     privacyMode = privacyMode,
@@ -377,13 +379,13 @@ fun QuickAddRecordSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.SwapHoriz,
-                                        contentDescription = "Swap accounts",
+                                        contentDescription = tr("Swap accounts", "Konten tauschen"),
                                         tint = WalletTransferBlue,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
                                 AccountSelectorCard(
-                                    label = "To",
+                                    label = tr("To", "Nach"),
                                     account = toAccount,
                                     accountIndex = transferAccounts.indexOfFirst { it.id == toAccount?.id }.coerceAtLeast(0),
                                     privacyMode = privacyMode,
@@ -393,13 +395,13 @@ fun QuickAddRecordSheet(
                             }
                             if (!transferHasManualSide) {
                                 Text(
-                                    text = "Both accounts sync with your bank, so this transfer will appear by itself. To mark one that is already there, open its record.",
+                                    text = tr("Both accounts sync with your bank, so this transfer will appear by itself. To mark one that is already there, open its record.", "Beide Konten sind mit der Bank verbunden, die Umbuchung erscheint also von selbst. Ist sie schon da, öffne die Buchung und markiere sie als Umbuchung."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WalletExpenseRed,
                                 )
                             } else if (transferHasSyncedSide) {
                                 Text(
-                                    text = "The synced account gets its record from the bank. Only the other one is added here.",
+                                    text = tr("The synced account gets its record from the bank. Only the other one is added here.", "Beim verbundenen Konto kommt die Buchung von der Bank. Hier wird nur die Gegenbuchung angelegt."),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -416,7 +418,7 @@ fun QuickAddRecordSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AccountSelectorCard(
-                            label = "Account",
+                            label = tr("Account", "Konto"),
                             account = fromAccount,
                             accountIndex = accounts.indexOfFirst { it.id == fromAccountId }.coerceAtLeast(0),
                             privacyMode = privacyMode,
@@ -457,12 +459,12 @@ fun QuickAddRecordSheet(
                                 Spacer(Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Category",
+                                        text = tr("Category", "Kategorie"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        text = chosenCat?.name ?: "Choose",
+                                        text = chosenCat?.name ?: tr("Choose", "Auswählen"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -471,7 +473,7 @@ fun QuickAddRecordSheet(
                                 }
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Choose category",
+                                    contentDescription = tr("Choose category", "Kategorie wählen"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -485,7 +487,7 @@ fun QuickAddRecordSheet(
                     value = counterparty,
                     onValueChange = { counterparty = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(if (type == RecordType.TRANSFER) "Title" else "Payee") },
+                    label = { Text(if (type == RecordType.TRANSFER) tr("Title", "Titel") else tr("Payee", "Empfänger/Absender")) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -517,7 +519,7 @@ fun QuickAddRecordSheet(
                     value = note,
                     onValueChange = { note = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Note") },
+                    label = { Text(tr("Note", "Notiz")) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -533,12 +535,12 @@ fun QuickAddRecordSheet(
                     FilterChip(
                         selected = date == todayStr,
                         onClick = { date = todayStr },
-                        label = { Text("Today") },
+                        label = { Text(tr("Today", "Heute")) },
                     )
                     FilterChip(
                         selected = date == yesterdayStr,
                         onClick = { date = yesterdayStr },
-                        label = { Text("Yesterday") },
+                        label = { Text(tr("Yesterday", "Gestern")) },
                     )
                     OutlinedButton(
                         onClick = { showDatePicker = true },
@@ -547,7 +549,7 @@ fun QuickAddRecordSheet(
                     ) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (date == todayStr || date == yesterdayStr) "Other day" else formatShortDate(date), maxLines = 1)
+                        Text(if (date == todayStr || date == yesterdayStr) tr("Other day", "Anderer Tag") else formatShortDate(date), maxLines = 1)
                     }
                 }
 
@@ -559,11 +561,11 @@ fun QuickAddRecordSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextButton(onClick = { showAllLabels = !showAllLabels; showNewTagInput = false }) {
-                            Text(if (showAllLabels) "Done" else if (selectedTagIds.isEmpty()) "Add label" else "Change labels")
+                            Text(if (showAllLabels) tr("Done", "Fertig") else if (selectedTagIds.isEmpty()) tr("Add label", "Label hinzufügen") else tr("Change labels", "Labels ändern"))
                         }
                         if (showAllLabels) {
                             TextButton(onClick = { showNewTagInput = !showNewTagInput }) {
-                                Text(if (showNewTagInput) "Cancel" else "New label")
+                                Text(if (showNewTagInput) tr("Cancel", "Abbrechen") else tr("New label", "Neues Label"))
                             }
                         }
                     }
@@ -577,7 +579,7 @@ fun QuickAddRecordSheet(
                                 value = newTagName,
                                 onValueChange = { newTagName = it },
                                 modifier = Modifier.weight(1f),
-                                label = { Text("Label name") },
+                                label = { Text(tr("Label name", "Name des Labels")) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
                             )
@@ -591,7 +593,7 @@ fun QuickAddRecordSheet(
                                     }
                                 },
                                 enabled = newTagName.isNotBlank(),
-                            ) { Text("Add") }
+                            ) { Text(tr("Add", "Hinzufügen")) }
                         }
                     }
                     if (tags.isNotEmpty()) {
@@ -632,7 +634,7 @@ fun QuickAddRecordSheet(
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Text("Save", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Save", "Speichern"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -657,7 +659,7 @@ fun QuickAddRecordSheet(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -685,7 +687,7 @@ fun QuickAddRecordSheet(
         }
         val selectedId = if (target == AccountPickerTarget.FROM) fromAccountId else toAccountId
         AccountPickerDialog(
-            title = if (target == AccountPickerTarget.FROM) "Choose account" else "To which account?",
+            title = if (target == AccountPickerTarget.FROM) tr("Choose account", "Konto wählen") else tr("To which account?", "Auf welches Konto?"),
             accounts = options,
             selectedId = selectedId,
             privacyMode = privacyMode,
@@ -754,7 +756,7 @@ fun AccountSelectorCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = account?.name ?: "Select account",
+                    text = account?.name ?: tr("Select account", "Konto wählen"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -772,7 +774,7 @@ fun AccountSelectorCard(
             }
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = "Choose account",
+                contentDescription = tr("Choose account", "Konto wählen"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
@@ -784,7 +786,7 @@ fun AccountSelectorCard(
 internal fun CategoryPickerDialog(
     categories: List<Category>,
     selectedId: Long?,
-    title: String = "Choose category",
+    title: String = tr("Choose category", "Kategorie wählen"),
     parentsOnly: Boolean = false,
     topLevelOptionLabel: String? = null,
     onDismiss: () -> Unit,
@@ -832,11 +834,11 @@ internal fun CategoryPickerDialog(
                 ) {
                     if (navStack.isNotEmpty()) {
                         IconButton(onClick = { navStack = navStack.dropLast(1) }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "Zurück"))
                         }
                     }
                     Text(
-                        text = activeParent?.editName?.ifBlank { activeParent.name } ?: title,
+                        text = activeParent?.label ?: title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -844,7 +846,7 @@ internal fun CategoryPickerDialog(
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Close", "Schließen"))
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -931,7 +933,7 @@ internal fun CategoryPickerDialog(
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = cat.editName.ifBlank { cat.name },
+                                            text = cat.label,
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
@@ -939,7 +941,7 @@ internal fun CategoryPickerDialog(
                                         )
                                         if (subs.isNotEmpty()) {
                                             Text(
-                                                text = "${subs.size} subcategor${if (subs.size == 1) "y" else "ies"}",
+                                                text = tr("${subs.size} subcategor${if (subs.size == 1) "y" else "ies"}", "${subs.size} ${if (subs.size == 1) "Unterkategorie" else "Unterkategorien"}"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -959,7 +961,7 @@ internal fun CategoryPickerDialog(
                     } else {
                         val subs = subsByParent[parent.id].orEmpty()
                         val c = parseHexColor(parent.colorHex)
-                        val parentLabel = parent.editName.ifBlank { parent.name }
+                        val parentLabel = parent.label
                         item(key = "self_${parent.id}") {
                             val isSelected = selectedId == parent.id
                             Surface(
@@ -990,7 +992,7 @@ internal fun CategoryPickerDialog(
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Text(
-                                        text = "$parentLabel in general",
+                                        text = tr("$parentLabel in general", "$parentLabel allgemein"),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1002,7 +1004,7 @@ internal fun CategoryPickerDialog(
                         items(subs, key = { it.id }) { cat ->
                             val grandSubs = subsByParent[cat.id].orEmpty()
                             val isSelected = hasDescendant(cat.id, selectedId)
-                            val label = cat.editName.ifBlank { cat.name }
+                            val label = cat.label
                             Surface(
                                 onClick = {
                                     if (grandSubs.isNotEmpty()) navStack = navStack + cat else onSelect(cat.id)
@@ -1042,7 +1044,7 @@ internal fun CategoryPickerDialog(
                                         )
                                         if (grandSubs.isNotEmpty()) {
                                             Text(
-                                                text = "${grandSubs.size} subcategor${if (grandSubs.size == 1) "y" else "ies"}",
+                                                text = tr("${grandSubs.size} subcategor${if (grandSubs.size == 1) "y" else "ies"}", "${grandSubs.size} ${if (grandSubs.size == 1) "Unterkategorie" else "Unterkategorien"}"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1070,7 +1072,7 @@ internal fun CategoryPickerDialog(
 fun MultiCategoryPickerDialog(
     categories: List<Category>,
     selectedIds: Set<Long>,
-    title: String = "Categories",
+    title: String = tr("Categories", "Kategorien"),
     onDismiss: () -> Unit,
     onChangeSelection: (Set<Long>) -> Unit,
 ) {
@@ -1123,11 +1125,11 @@ fun MultiCategoryPickerDialog(
                 ) {
                     if (navStack.isNotEmpty()) {
                         IconButton(onClick = { navStack = navStack.dropLast(1) }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "Zurück"))
                         }
                     }
                     Text(
-                        text = activeParent?.editName?.ifBlank { activeParent.name } ?: title,
+                        text = activeParent?.label ?: title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1135,10 +1137,10 @@ fun MultiCategoryPickerDialog(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { onChangeSelection(emptySet()) }) {
-                        Text("All")
+                        Text(tr("All", "Alle"))
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("Done", fontWeight = FontWeight.Bold)
+                        Text(tr("Done", "Fertig"), fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -1157,7 +1159,7 @@ fun MultiCategoryPickerDialog(
                             val subIds = subtreeIds(cat.id)
                             val isChecked = subIds.any { it in selectedIds }
                             val c = parseHexColor(cat.colorHex)
-                            val label = cat.editName.ifBlank { cat.name }
+                            val label = cat.label
                             Surface(
                                 onClick = {
                                     if (subs.isNotEmpty()) {
@@ -1208,7 +1210,7 @@ fun MultiCategoryPickerDialog(
                                         if (subs.isNotEmpty()) {
                                             val chosenSubs = subs.count { it.id in selectedIds }
                                             Text(
-                                                text = if (chosenSubs > 0) "$chosenSubs/${subs.size} selected" else "${subs.size} subcategor${if (subs.size == 1) "y" else "ies"}",
+                                                text = if (chosenSubs > 0) tr("$chosenSubs/${subs.size} selected", "$chosenSubs von ${subs.size} ausgewählt") else tr("${subs.size} subcategor${if (subs.size == 1) "y" else "ies"}", "${subs.size} ${if (subs.size == 1) "Unterkategorie" else "Unterkategorien"}"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1228,7 +1230,7 @@ fun MultiCategoryPickerDialog(
                     } else {
                         val subs = subsByParent[parent.id].orEmpty()
                         val c = parseHexColor(parent.colorHex)
-                        val parentLabel = parent.editName.ifBlank { parent.name }
+                        val parentLabel = parent.label
                         item(key = "self_${parent.id}") {
                             val isChecked = parent.id in selectedIds
                             Surface(
@@ -1267,7 +1269,7 @@ fun MultiCategoryPickerDialog(
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        text = "$parentLabel in general",
+                                        text = tr("$parentLabel in general", "$parentLabel allgemein"),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -1280,7 +1282,7 @@ fun MultiCategoryPickerDialog(
                             val grandSubs = subsByParent[cat.id].orEmpty()
                             val subIds = subtreeIds(cat.id)
                             val isChecked = subIds.any { it in selectedIds }
-                            val label = cat.editName.ifBlank { cat.name }
+                            val label = cat.label
                             Surface(
                                 onClick = {
                                     if (grandSubs.isNotEmpty()) {
@@ -1330,7 +1332,7 @@ fun MultiCategoryPickerDialog(
                                         )
                                         if (grandSubs.isNotEmpty()) {
                                             Text(
-                                                text = "${grandSubs.size} subcategor${if (grandSubs.size == 1) "y" else "ies"}",
+                                                text = tr("${grandSubs.size} subcategor${if (grandSubs.size == 1) "y" else "ies"}", "${grandSubs.size} ${if (grandSubs.size == 1) "Unterkategorie" else "Unterkategorien"}"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1356,7 +1358,7 @@ fun MultiCategoryPickerDialog(
 
 @Composable
 fun MultiAccountPickerDialog(
-    title: String = "Accounts",
+    title: String = tr("Accounts", "Konten"),
     accounts: List<Account>,
     selectedIds: Set<Long>,
     privacyMode: Boolean = false,
@@ -1388,10 +1390,10 @@ fun MultiAccountPickerDialog(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { onChangeSelection(emptySet()) }) {
-                        Text("All")
+                        Text(tr("All", "Alle"))
                     }
                     TextButton(onClick = onDismiss) {
-                        Text("Done", fontWeight = FontWeight.Bold)
+                        Text(tr("Done", "Fertig"), fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -1450,7 +1452,7 @@ fun MultiAccountPickerDialog(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = if (isClosed) "${accountKindLabel(acc.kind)} · Closed" else accountKindLabel(acc.kind),
+                                        text = if (isClosed) tr("${accountKindLabel(acc.kind)} · Closed", "${accountKindLabel(acc.kind)} · Geschlossen") else accountKindLabel(acc.kind),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1538,7 +1540,7 @@ fun AccountPickerDialog(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = if (isClosed) "${accountKindLabel(acc.kind)} · Closed" else accountKindLabel(acc.kind),
+                                        text = if (isClosed) tr("${accountKindLabel(acc.kind)} · Closed", "${accountKindLabel(acc.kind)} · Geschlossen") else accountKindLabel(acc.kind),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1557,7 +1559,7 @@ fun AccountPickerDialog(
         dismissButton = if (onCreateAccountClick != null) {
             {
                 TextButton(onClick = onCreateAccountClick) {
-                    Text("+ New account")
+                    Text(tr("+ New account", "+ Neues Konto"))
                 }
             }
         } else {
@@ -1565,7 +1567,7 @@ fun AccountPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(tr("Close", "Schließen"))
             }
         },
     )

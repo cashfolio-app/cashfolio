@@ -24,6 +24,7 @@
 
 ## 4. Shared Code (`android/shared`)
 - App logic and screens live in `shared/src/commonMain` and also run on iOS: no `java.*`, `android.*` or `uniffi.*` there. Use the helpers in `de.girocrab.wallet.platform`.
+- The app is in English and German. Every text the user sees is `tr("English", "Deutsch")`, in natural German with "du", at the place where it is shown. Texts that are saved or compared stay English; show them with `categoryLabel`, `Category.label` or `recordLabel`.
 - The core is called through `WalletCore`. Add calls in `tools/generate-wallet-core.py` and run it; never edit the generated files.
 - After core changes run `scripts/build-bridge-host.sh` and `./gradlew :shared:jvmTest`.
 

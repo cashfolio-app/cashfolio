@@ -32,6 +32,8 @@ import de.girocrab.wallet.platform.AppFiles
 import de.girocrab.wallet.platform.AppPlatform
 import de.girocrab.wallet.platform.AppSettings
 import de.girocrab.wallet.platform.VaultKeyStore
+import de.girocrab.wallet.platform.germanForTests
+import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.security.WalletVaultManager
 import de.girocrab.wallet.ui.components.LocalIosStyle
 import java.io.File
@@ -57,6 +59,9 @@ class IosAppTest {
 
     private val platform = AppPlatform(
         core = object : WalletCore by realCore {
+            // The demo data keeps its German names, which the tests tap
+            override fun setLanguage(code: String) = Unit
+
             override fun openVault(path: String, key: ByteArray): Vault {
                 val vault = realCore.openVault(path, key)
                 return object : Vault by vault {
@@ -320,6 +325,7 @@ class IosAppTest {
         val id = v.saveManualBooking(giro, null, ManualBookingSetup(de.girocrab.wallet.platform.today().toString(), -5_000, "Markthalle", "Einkauf", food, ""))
         treatedAsSynced += giro
         val record = bookings(v).single { it.id == id }
+        val leisure = v.listCategories(null, null).first { it.editName == "Freizeit" && it.parentId == null }.id
         runDesktopComposeUiTest(width = 393, height = 1100) {
             setContent { CompositionLocalProvider(LocalIosStyle provides false) { WalletApp(platform, host, CallbackUrls()) } }
             waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("Accounts").fetchSemanticsNodes().isNotEmpty() }
@@ -346,7 +352,6 @@ class IosAppTest {
             waitUntil(timeoutMillis = 10_000) { v.listTransactionSplits(record.id).size == 2 }
         }
         val parts = v.listTransactionSplits(record.id)
-        val leisure = v.listCategories(null, null).first { it.editName == "Freizeit" && it.parentId == null }.id
         assertEquals(mapOf(record.categoryId to record.amountCents + 1_050, leisure to -1_050L), parts.associate { it.categoryId to it.amountCents })
         assertEquals(record.amountCents, bookings(v).single { it.id == record.id }.amountCents)
     }
@@ -370,9 +375,44 @@ class IosAppTest {
         assertEquals(yes, (yes + no).filter(CallbackUrls::isCallback))
     }
 
+    /** Button texts of the app in German, read from its sources, so the tour can tap them in both languages. */
+    private val german: Map<String, String> by lazy {
+        val pair = Regex("""(?:\btr|[A-Z_0-9]{2,})\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)""")
+        File("src/commonMain/kotlin").walk().filter { it.extension == "kt" }.sorted()
+            .flatMap { file -> pair.findAll(file.readText()).map { it.groupValues[1] to it.groupValues[2] } }
+            .toList().reversed().toMap()
+    }
+
+    @Test
+    fun germanAppKeepsSavedNamesInEnglish() {
+        germanForTests = true
+        try {
+            val v = seededVault()
+            val account = v.listAccounts().first { it.name.contains("Bargeld") }.id
+            val id = v.saveManualBooking(
+                account, null,
+                ManualBookingSetup(today().toString(), -1_250, "Transfer → Sparschwein", "Internal transfer", null, ""),
+            )
+            runDesktopComposeUiTest(width = 393, height = 852) {
+                setContent { WalletApp(platform, host, CallbackUrls()) }
+                waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Girokonto", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+                onAllNodesWithText("Buchungen").onLast().performClick()
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Umbuchung → Sparschwein").fetchSemanticsNodes().isNotEmpty() }
+                onAllNodesWithText("Umbuchung → Sparschwein").onFirst().performClick()
+                waitForIdle()
+                onAllNodesWithText("Speichern").onLast().performClick()
+                waitForIdle()
+                Thread.sleep(700)
+            }
+            assertEquals("Transfer → Sparschwein", bookings(v).first { it.id == id }.counterparty)
+        } finally {
+            germanForTests = false
+        }
+    }
+
     /**
      * Every screen in light and dark, to look through after design changes: build/ios-style/all-*.png.
-     * Only with CASHFOLIO_REVIEW=light or dark, as it checks nothing.
+     * Only with CASHFOLIO_REVIEW=light or dark, as it checks nothing. German with CASHFOLIO_LANGUAGE=de.
      */
     @Test
     fun rendersEveryScreen() {
@@ -432,10 +472,11 @@ class IosAppTest {
         for (way in ways.filterIndexed { i, _ -> i % parts == part }) runDesktopComposeUiTest(width = 393, height = 852) {
             setContent { ReviewTheme(theme == "dark") { WalletApp(platform, host, CallbackUrls()) } }
             waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Girokonto", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            for (step in way) {
+            for (english in way) {
+                val step = if (germanForTests) inGerman(english) else english
                 if (step.startsWith(">")) {
                     Thread.sleep(350)
-                    shot("all-$theme-${step.drop(1)}")
+                    shot("all-$theme-${if (germanForTests) "de-" else ""}${step.drop(1)}")
                     continue
                 }
                 val nodes = when (step[0]) {
@@ -450,6 +491,16 @@ class IosAppTest {
             }
         }
         println("MISSED " + missed.joinToString("\nMISSED "))
+    }
+
+    private fun inGerman(step: String): String = when {
+        step[0] == '>' -> step
+        step == "Add account" -> "Konto hinzufügen"
+        step == "~history" -> "~anzeigen"
+        step == "~Buy VWCE" -> "Kaufen"
+        step == "~Cash" -> "~Guthaben ·"
+        step[0] == '@' || step[0] == '~' -> step.take(1) + (german[step.drop(1)] ?: step.drop(1))
+        else -> german[step] ?: step
     }
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)

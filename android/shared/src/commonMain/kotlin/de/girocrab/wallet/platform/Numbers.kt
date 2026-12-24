@@ -34,6 +34,14 @@ fun formatDecimal(value: Double, digits: Int, plus: Boolean = false): String {
     return sign + intPart + if (digits > 0) "." + result.takeLast(digits) else ""
 }
 
+/** [formatDecimal] for a number the user sees or edits, with a decimal comma in German. */
+fun formatNumber(value: Double, digits: Int, plus: Boolean = false): String =
+    formatDecimal(value, digits, plus).let { if (isGerman) it.replace('.', ',') else it }
+
+/** A number of shares without zeros at the end, such as 2.5. */
+fun formatShares(value: Double): String =
+    formatDecimal(value, 4).trimEnd('0').trimEnd('.').let { if (isGerman) it.replace('.', ',') else it }
+
 /** Amount in German notation, e.g. `1.234,56 €`. */
 expect fun formatCurrency(cents: Long, currency: String): String
 

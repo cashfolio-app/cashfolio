@@ -5,6 +5,7 @@ import de.girocrab.wallet.platform.DebugLog
 import de.girocrab.wallet.platform.Http
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.tr
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
@@ -218,9 +219,9 @@ object BudgetBakersApiImporter {
             }
             error(
                 when (val code = reply.status) {
-                    401, 403 -> "Invalid or expired API token (HTTP $code). Generate a new token in Wallet Web App → Settings → API."
-                    429 -> "BudgetBakers API rate limit reached (HTTP 429). Please wait a moment and try again."
-                    else -> "BudgetBakers API error (HTTP $code): ${reply.body.take(180)}"
+                    401, 403 -> tr("Invalid or expired API token (HTTP $code). Generate a new token in Wallet Web App → Settings → API.", "Der Token ist ungültig oder abgelaufen (HTTP $code). Erstelle in der Web-App von Wallet unter Einstellungen → API einen neuen.")
+                    429 -> tr("BudgetBakers API rate limit reached (HTTP 429). Please wait a moment and try again.", "BudgetBakers bremst gerade zu viele Anfragen (HTTP 429). Versuch es gleich noch einmal.")
+                    else -> tr("BudgetBakers API error (HTTP $code): ${reply.body.take(180)}", "Fehler bei BudgetBakers (HTTP $code): ${reply.body.take(180)}")
                 },
             )
         }
@@ -234,7 +235,7 @@ object BudgetBakersApiImporter {
         val root = MinimalJson.parse(json) ?: return emptyList()
         val items: List<Any?> = when (root) {
             is List<*> -> root
-            is Map<*, *> -> (root["accounts"] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
+            is Map<*, *> -> (root[tr("accounts", "Konten")] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
             else -> emptyList()
         }
         var loggedAccountKeys = false
@@ -333,7 +334,7 @@ object BudgetBakersApiImporter {
             }
             val paymentType = obj.str("paymentType").ifBlank { obj.str("payment_type") }.ifBlank { "Transfer" }
 
-            val labels = when (val rawLabels = obj["labels"]) {
+            val labels = when (val rawLabels = obj[tr("labels", "Labels")]) {
                 is List<*> -> rawLabels.mapNotNull { lbl ->
                     when (lbl) {
                         is String -> lbl.trim().takeIf { it.isNotEmpty() }
@@ -369,7 +370,7 @@ object BudgetBakersApiImporter {
         val root = MinimalJson.parse(json) ?: return emptyList()
         val items: List<Any?> = when (root) {
             is List<*> -> root
-            is Map<*, *> -> (root["labels"] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
+            is Map<*, *> -> (root[tr("labels", "Labels")] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
             else -> emptyList()
         }
         return items.mapNotNull { item ->
@@ -396,7 +397,7 @@ object BudgetBakersApiImporter {
         val root = MinimalJson.parse(json) ?: return emptyList()
         val items: List<Any?> = when (root) {
             is List<*> -> root
-            is Map<*, *> -> (root["categories"] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
+            is Map<*, *> -> (root[tr("categories", "Kategorien")] as? List<*>) ?: (root["data"] as? List<*>) ?: emptyList()
             else -> emptyList()
         }
         return items.mapNotNull { item ->
@@ -445,9 +446,9 @@ object BudgetBakersApiImporter {
                 is Map<*, *> -> amountRaw.str("currencyCode").ifBlank { amountRaw.str("currency") }
                 else -> ""
             }.ifBlank { extractCurrency(obj) }
-            val categoryIds = extractIdList(obj["categoryIds"] ?: obj["categories"])
-            val accountIds = extractIdList(obj["accountIds"] ?: obj["accounts"])
-            val labelIds = extractIdList(obj["labelIds"] ?: obj["labels"])
+            val categoryIds = extractIdList(obj["categoryIds"] ?: obj[tr("categories", "Kategorien")])
+            val accountIds = extractIdList(obj["accountIds"] ?: obj[tr("accounts", "Konten")])
+            val labelIds = extractIdList(obj["labelIds"] ?: obj[tr("labels", "Labels")])
             BbBudget(
                 id = id,
                 name = name,

@@ -87,9 +87,13 @@ import de.girocrab.wallet.model.BudgetTrackStatus
 import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.model.categoryLabel
+import de.girocrab.wallet.model.label
+import de.girocrab.wallet.model.recordLabel
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.SystemBackHandler
 import de.girocrab.wallet.platform.format
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
@@ -119,9 +123,9 @@ internal fun statusColor(status: BudgetTrackStatus): Color = when (status) {
 }
 
 private fun statusLabel(status: BudgetTrackStatus): String = when (status) {
-    BudgetTrackStatus.ON_TRACK -> "On track"
-    BudgetTrackStatus.TRENDING_OVER -> "Spending fast"
-    BudgetTrackStatus.OVER_BUDGET -> "Over budget"
+    BudgetTrackStatus.ON_TRACK -> tr("On track", "Im Rahmen")
+    BudgetTrackStatus.TRENDING_OVER -> tr("Spending fast", "Wird knapp")
+    BudgetTrackStatus.OVER_BUDGET -> tr("Over budget", "Überschritten")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -196,7 +200,7 @@ fun BudgetDetailContent(
                                 IconButton(onClick = onDismiss) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Back",
+                                        contentDescription = tr("Back", "Zurück"),
                                     )
                                 }
                             },
@@ -212,7 +216,7 @@ fun BudgetDetailContent(
                                 IconButton(onClick = onEditBudget) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Edit budget",
+                                        contentDescription = tr("Edit budget", "Budget bearbeiten"),
                                         tint = WalletEmerald,
                                     )
                                 }
@@ -239,7 +243,7 @@ fun BudgetDetailContent(
                                 },
                                 text = {
                                     Text(
-                                        text = "Overview",
+                                        text = tr("Overview", "Übersicht"),
                                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selectedTab == 0) WalletEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -252,7 +256,7 @@ fun BudgetDetailContent(
                                 },
                                 text = {
                                     Text(
-                                        text = "Records",
+                                        text = tr("Records", "Buchungen"),
                                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selectedTab == 1) WalletEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -339,7 +343,7 @@ private fun BudgetPeriodPagerBar(
                 IconButton(onClick = onPrevious) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
-                        contentDescription = "Previous period",
+                        contentDescription = tr("Previous period", "Voriger Zeitraum"),
                     )
                 }
                 Text(
@@ -355,7 +359,7 @@ private fun BudgetPeriodPagerBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Next period",
+                        contentDescription = tr("Next period", "Nächster Zeitraum"),
                         tint = if (canStepForward) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
@@ -448,7 +452,7 @@ private fun BudgetSummaryCard(
     DetailCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (over) "Over budget by" else "Left to spend",
+                text = if (over) tr("Over budget by", "Überschritten um") else tr("Left to spend", "Noch übrig"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -463,15 +467,15 @@ private fun BudgetSummaryCard(
             color = accent,
             trackColor = MaterialTheme.colorScheme.surfaceVariant,
         )
-        Hint("${money(snapshot.spentCents)} of ${money(budget.amountCents)} spent")
+        Hint(tr("${money(snapshot.spentCents)} of ${money(budget.amountCents)} spent", "${money(snapshot.spentCents)} von ${money(budget.amountCents)} ausgegeben"))
         if (daysLeft > 0) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (!over) {
-                SummaryLine("$daysLeft ${if (daysLeft == 1) "day" else "days"} to go", "${money(snapshot.remainingCents / daysLeft)} a day")
+                SummaryLine(tr("$daysLeft ${if (daysLeft == 1) "day" else "days"} to go", "Noch $daysLeft ${if (daysLeft == 1) "Tag" else "Tage"}"), tr("${money(snapshot.remainingCents / daysLeft)} a day", "${money(snapshot.remainingCents / daysLeft)} pro Tag"))
             }
-            SummaryLine("So far", "${money(snapshot.avgDailyCents)} a day")
-            if (snapshot.plannedCents > 0L) SummaryLine("Known payments ahead", money(snapshot.plannedCents))
-            SummaryLine("Expected in the end", money(snapshot.forecastedTotalCents), accent)
+            SummaryLine(tr("So far", "Bisher"), tr("${money(snapshot.avgDailyCents)} a day", "${money(snapshot.avgDailyCents)} pro Tag"))
+            if (snapshot.plannedCents > 0L) SummaryLine(tr("Known payments ahead", "Anstehende Zahlungen"), money(snapshot.plannedCents))
+            SummaryLine(tr("Expected in the end", "Voraussichtlich am Ende"), money(snapshot.forecastedTotalCents), accent)
         }
     }
 }
@@ -494,7 +498,7 @@ private fun SpendBreakdownCard(
     var byLabel by rememberSaveable(budget.id) { mutableStateOf(false) }
     var parentId by remember(budget.id, snapshot.periodStartIso) { mutableStateOf<Long?>(null) }
     SystemBackHandler(enabled = parentId != null) { parentId = null }
-    val parentName = parentId?.let { id -> categoriesById[id]?.editName ?: snapshot.categorySlices.firstOrNull { it.categoryId == id }?.name }
+    val parentName = parentId?.let { id -> categoriesById[id]?.label ?: snapshot.categorySlices.firstOrNull { it.categoryId == id }?.name }
     val slices = when {
         byLabel -> snapshot.labelSlices
         parentId != null -> snapshot.subcategorySlicesByParentId[parentId].orEmpty().withDistinctColors()
@@ -507,22 +511,22 @@ private fun SpendBreakdownCard(
     DetailCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = parentName ?: "What you spent it on",
+                text = parentName ?: tr("What you spent it on", "Wofür du es ausgegeben hast"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            if (parentId != null) TextButton(onClick = { parentId = null }) { Text("All categories") }
+            if (parentId != null) TextButton(onClick = { parentId = null }) { Text(tr("All categories", "Alle Kategorien")) }
         }
         if (snapshot.labelSlices.any { it.categoryId != null } && parentId == null) {
             WalletSegmentedToggle(
-                options = listOf("By category", "By label"),
+                options = listOf(tr("By category", "Nach Kategorie"), tr("By label", "Nach Label")),
                 selectedIndex = if (byLabel) 1 else 0,
                 onSelect = { byLabel = it == 1 },
             )
         }
         if (slices.isEmpty()) {
-            Hint("Nothing spent in this period yet.")
+            Hint(tr("Nothing spent in this period yet.", "In diesem Zeitraum noch nichts ausgegeben."))
         } else {
             // Records can carry several labels, so labels don't add up to a whole
             if (!byLabel && slices.size > 1) {
@@ -534,7 +538,7 @@ private fun SpendBreakdownCard(
                         privacyMode = privacyMode,
                         size = 176.dp,
                         strokeWidth = 26.dp,
-                        centerLabel = parentName ?: "Spent",
+                        centerLabel = parentName ?: tr("Spent", "Ausgegeben"),
                         onSliceClick = { slice -> if (canOpen(slice)) parentId = slice.categoryId },
                         onCenterClick = { parentId = null },
                     )
@@ -573,7 +577,7 @@ private fun SpendTrendCard(
         ) {
             Column {
                 Text(
-                    text = "Earlier periods",
+                    text = tr("Earlier periods", "Frühere Zeiträume"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -613,9 +617,9 @@ private fun SpendTrendCard(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LegendItem(color = WalletEmerald, label = "On track")
-            LegendItem(color = WalletAmber, label = "Spending fast")
-            LegendItem(color = WalletExpenseRed, label = "Over budget")
+            LegendItem(color = WalletEmerald, label = tr("On track", "Im Rahmen"))
+            LegendItem(color = WalletAmber, label = tr("Spending fast", "Wird knapp"))
+            LegendItem(color = WalletExpenseRed, label = tr("Over budget", "Überschritten"))
         }
     }
 }
@@ -765,7 +769,7 @@ private fun ForecastedCumulativeCard(
         ) {
             Column {
                 Text(
-                    text = "Day by day",
+                    text = tr("Day by day", "Tag für Tag"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -778,7 +782,7 @@ private fun ForecastedCumulativeCard(
                         shape = RoundedCornerShape(8.dp),
                         color = badgeColor.copy(alpha = 0.14f),
                     ) {
-                        val suffix = if (pt.isForecast) " (expected)" else ""
+                        val suffix = if (pt.isForecast) tr(" (expected)", " (voraussichtlich)") else ""
                         Text(
                             text = "${formatAxisDate(pt.dateIso)}: ${formatMoney(pt.spentCents, budget.currency, privacyMode)}$suffix",
                             style = MaterialTheme.typography.labelSmall,
@@ -799,7 +803,7 @@ private fun ForecastedCumulativeCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Not enough data yet",
+                    text = tr("Not enough data yet", "Noch nicht genug Daten"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -819,8 +823,8 @@ private fun ForecastedCumulativeCard(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LegendItem(color = WalletEmerald, label = "Spent")
-            LegendItem(color = WalletTransferBlue, label = "Expected")
+            LegendItem(color = WalletEmerald, label = tr("Spent", "Ausgegeben"))
+            LegendItem(color = WalletTransferBlue, label = tr("Expected", "Voraussichtlich"))
             LegendItem(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f), label = "Budget")
         }
     }
@@ -1093,8 +1097,8 @@ private fun BudgetRecordsTab(
         } else {
             snapshot.matchingBookings.filter { b ->
                 b.merchantName.lowercase().contains(q) ||
-                    b.counterparty.lowercase().contains(q) ||
-                    b.categoryName.lowercase().contains(q) ||
+                    recordLabel(b.counterparty).lowercase().contains(q) ||
+                    categoryLabel(b.categoryName).lowercase().contains(q) ||
                     b.note.lowercase().contains(q) ||
                     b.purpose.lowercase().contains(q) ||
                     b.accountName.lowercase().contains(q) ||
@@ -1110,12 +1114,12 @@ private fun BudgetRecordsTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
-            placeholder = { Text("Search in records") },
+            placeholder = { Text(tr("Search in records", "Buchungen durchsuchen")) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
                     IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        Icon(Icons.Rounded.Close, contentDescription = tr("Clear search", "Suche leeren"))
                     }
                 }
             },
@@ -1131,12 +1135,12 @@ private fun BudgetRecordsTab(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${filteredBookings.size} ${if (filteredBookings.size == 1) "record" else "records"}",
+                text = "${filteredBookings.size} ${if (filteredBookings.size == 1) tr("record", "Buchung") else tr("records", "Buchungen")}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Total: ${formatMoney(snapshot.spentCents, budget.currency, state.privacyMode)}",
+                text = tr("Total: ${formatMoney(snapshot.spentCents, budget.currency, state.privacyMode)}", "Gesamt: ${formatMoney(snapshot.spentCents, budget.currency, state.privacyMode)}"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1153,7 +1157,7 @@ private fun BudgetRecordsTab(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (searchQuery.isBlank()) "No matching records in this period" else "No records match \"$searchQuery\"",
+                    text = if (searchQuery.isBlank()) tr("No matching records in this period", "Keine passenden Buchungen in diesem Zeitraum") else tr("No records match \"$searchQuery\"", "Keine Buchungen zu „$searchQuery“"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

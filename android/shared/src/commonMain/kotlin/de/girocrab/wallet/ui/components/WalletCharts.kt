@@ -60,6 +60,7 @@ import de.girocrab.wallet.platform.daysBetween
 import de.girocrab.wallet.platform.format
 import de.girocrab.wallet.platform.plusDays
 import de.girocrab.wallet.platform.shortName
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
@@ -138,7 +139,7 @@ fun BalanceTrendChart(
     if (points.size < 2) {
         Box(modifier = modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
             Text(
-                text = "Not enough balance history yet",
+                text = tr("Not enough balance history yet", "Noch nicht genug Daten für einen Verlauf"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -355,7 +356,7 @@ fun PeriodComparisonChart(
     if (allVals.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) {
             Text(
-                text = "Not enough data to compare periods",
+                text = tr("Not enough data to compare periods", "Noch nicht genug Daten für einen Vergleich"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -384,7 +385,7 @@ fun PeriodComparisonChart(
             val d = s.plusDays(kotlin.math.round(days * frac).toLong())
             return d.format(shortDayFmt)
         }
-        return "Day ${(kotlin.math.round(frac * (maxPoints - 1)).toInt() + 1)}"
+        return tr("Day ${(kotlin.math.round(frac * (maxPoints - 1)).toInt() + 1)}", "Tag ${(kotlin.math.round(frac * (maxPoints - 1)).toInt() + 1)}")
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -583,7 +584,7 @@ fun SpendingDonutChart(
     size: Dp = 148.dp,
     strokeWidth: Dp = 22.dp,
     selectedCategoryId: Long? = null,
-    centerLabel: String = "Total",
+    centerLabel: String = tr("Total", "Gesamt"),
     onSliceClick: ((CategorySpending) -> Unit)? = null,
     onCenterClick: (() -> Unit)? = null,
 ) {
@@ -599,7 +600,7 @@ fun SpendingDonutChart(
             val tailShare = tail.sumOf { it.share.toDouble() }.toFloat().coerceAtLeast(0f)
             head + CategorySpending(
                 categoryId = Long.MIN_VALUE,
-                name = "Other (${tail.size})",
+                name = tr("Other (${tail.size})", "Weitere (${tail.size})"),
                 colorHex = "#90A4AE",
                 symbol = "",
                 amountCents = tailAmount,
@@ -771,7 +772,7 @@ fun CashFlowTrendChart(
 ) {
     if (periods.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
-            Text("No cash flow data yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("No cash flow data yet", "Noch keine Einnahmen oder Ausgaben"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
@@ -892,7 +893,7 @@ fun CashFlowTrendChart(
                         BubbleValue("+${formatMoney(p.incomeCents, currency, privacyMode)}", color = WalletIncomeGreen)
                         BubbleValue(formatMoney(-p.expenseCents, currency, privacyMode), color = WalletExpenseRed)
                     }
-                    BubbleValue("${if (cumulative) "Total" else "Net"} ${formatMoney(net, currency, privacyMode, showPlus = true)}")
+                    BubbleValue("${if (cumulative) tr("Total", "Gesamt") else "Net"} ${formatMoney(net, currency, privacyMode, showPlus = true)}")
                 }
             }
         }

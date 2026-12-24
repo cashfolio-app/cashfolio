@@ -61,7 +61,11 @@ import de.girocrab.wallet.model.ComparisonMetric
 import de.girocrab.wallet.model.SplitTransferLink
 import de.girocrab.wallet.model.StatsTab
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.model.categoryLabel
+import de.girocrab.wallet.model.label
+import de.girocrab.wallet.model.recordLabel
 import de.girocrab.wallet.platform.nowMillis
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.ComparisonBefore
 import de.girocrab.wallet.ui.components.ComparisonNow
 import de.girocrab.wallet.ui.components.ComparisonYearAgo
@@ -142,7 +146,7 @@ fun HomeScreen(
         item {
             val one = state.selectedAccountIds.singleOrNull()?.let { id -> state.accounts.firstOrNull { it.id == id } }
             WalletDashboardCard(
-                title = one?.name ?: if (state.selectedAccountIds.isEmpty()) "Net worth" else "${state.selectedAccountIds.size} accounts",
+                title = one?.name ?: if (state.selectedAccountIds.isEmpty()) tr("Net worth", "Vermögen") else tr("${state.selectedAccountIds.size} accounts", "${state.selectedAccountIds.size} Konten"),
                 subtitle = state.activePeriodLabel,
                 onClick = { onOpenStatsTab(StatsTab.NET_WORTH) },
             ) { NetWorthTrend(state, 112) }
@@ -151,12 +155,12 @@ fun HomeScreen(
         item {
             val left = state.periodIncomeCents - state.periodExpenseCents
             WalletDashboardCard(
-                title = "In & out",
+                title = tr("In & out", "Einnahmen und Ausgaben"),
                 subtitle = state.activePeriodLabel,
                 onClick = { onOpenStatsTab(StatsTab.IN_AND_OUT) },
                 trailing = {
                     Text(
-                        text = "${formatMoney(kotlin.math.abs(left), state.primaryCurrency, state.privacyMode)} ${if (left >= 0L) "left" else "over"}",
+                        text = "${formatMoney(kotlin.math.abs(left), state.primaryCurrency, state.privacyMode)} ${if (left >= 0L) tr("left", "übrig") else tr("over", "zu viel ausgegeben")}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (left >= 0L) WalletIncomeGreen else WalletExpenseRed,
@@ -168,7 +172,7 @@ fun HomeScreen(
         if (state.spendingByCategory.isNotEmpty()) {
             item {
                 WalletDashboardCard(
-                    title = "Spending",
+                    title = tr("Spending", "Ausgaben"),
                     subtitle = state.activePeriodLabel,
                     onClick = { onOpenStatsTab(StatsTab.SPENDING) },
                 ) {
@@ -181,7 +185,7 @@ fun HomeScreen(
                             privacyMode = state.privacyMode,
                             size = 142.dp,
                             strokeWidth = 20.dp,
-                            centerLabel = "Spent",
+                            centerLabel = tr("Spent", "Ausgegeben"),
                         )
                         Spacer(Modifier.width(16.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -221,7 +225,7 @@ fun HomeScreen(
 
         if (state.plannedPayments.isNotEmpty()) {
             item {
-                WalletDashboardCard(title = "Coming up", onClick = onOpenPlanning) {
+                WalletDashboardCard(title = tr("Coming up", "Demnächst"), onClick = onOpenPlanning) {
                     state.plannedPayments.sortedBy { it.date }.take(3).forEach { p ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -231,7 +235,7 @@ fun HomeScreen(
                                 modifier = Modifier.width(92.dp),
                             )
                             Text(
-                                p.counterparty.ifBlank { p.purpose },
+                                recordLabel(p.counterparty.ifBlank { p.purpose }),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -277,13 +281,13 @@ fun PeriodComparisonCard(
     val series = state.periodComparison.forMetric(metric)
 
     WalletDashboardCard(
-        title = "Compared with before",
+        title = tr("Compared with before", "Im Vergleich"),
         subtitle = state.activePeriodLabel,
         onClick = onShowMore,
         trailing = if (onShowMore != null) {
             {
                 TextButton(onClick = onShowMore) {
-                    Text("All records")
+                    Text(tr("All records", "Alle Buchungen"))
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             }
@@ -303,9 +307,9 @@ fun PeriodComparisonCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            ComparisonLegendItem("Now", series.currentTotalCents, ComparisonNow, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
-            ComparisonLegendItem("Before", series.previousTotalCents, ComparisonBefore, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
-            ComparisonLegendItem("A year ago", series.lastYearTotalCents, ComparisonYearAgo, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem(tr("Now", "Jetzt"), series.currentTotalCents, ComparisonNow, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem(tr("Before", "Davor"), series.previousTotalCents, ComparisonBefore, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            ComparisonLegendItem(tr("A year ago", "Vor einem Jahr"), series.lastYearTotalCents, ComparisonYearAgo, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(8.dp))
@@ -416,17 +420,17 @@ private fun LastRecordsCard(
     onCategoryIconClick: (Booking) -> Unit,
 ) {
     WalletDashboardCard(
-        title = "Latest records",
+        title = tr("Latest records", "Letzte Buchungen"),
         trailing = {
             TextButton(onClick = onShowMore) {
-                Text("All records")
+                Text(tr("All records", "Alle Buchungen"))
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         },
     ) {
         if (bookings.isEmpty()) {
             Text(
-                text = "No records yet. Tap + to add your first expense or income!",
+                text = tr("No records yet. Tap + to add your first expense or income!", "Noch keine Buchungen. Tippe auf +, um deine erste Ausgabe oder Einnahme einzutragen."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -469,18 +473,18 @@ private fun AccountsCard(
     val haptic = LocalHapticFeedback.current
     val selected = state.selectedAccountIds
     WalletDashboardCard(
-        title = "Accounts",
+        title = tr("Accounts", "Konten"),
         subtitle = formatMoney(state.totalBalanceCents, state.primaryCurrency, state.privacyMode) +
-            if (selected.isEmpty()) " in total" else " selected",
+            if (selected.isEmpty()) tr(" in total", " insgesamt") else tr(" selected", " ausgewählt"),
         trailing = {
             Row {
                 if (selected.isEmpty()) {
-                    TextButton(onClick = onManage) { Text("Manage") }
+                    TextButton(onClick = onManage) { Text(tr("Manage", "Verwalten")) }
                 } else {
                     selected.singleOrNull()?.let { id -> state.accounts.firstOrNull { it.id == id } }?.let { account ->
-                        TextButton(onClick = { onEdit(account) }) { Text("Edit") }
+                        TextButton(onClick = { onEdit(account) }) { Text(tr("Edit", "Bearbeiten")) }
                     }
-                    TextButton(onClick = onClear) { Text("Clear filter") }
+                    TextButton(onClick = onClear) { Text(tr("Clear filter", "Alle zeigen")) }
                 }
             }
         },
@@ -511,11 +515,11 @@ private fun AccountsCard(
             TextButton(onClick = onAdd) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Add account")
+                Text(tr("Add account", "Konto hinzufügen"))
             }
         } else {
             TextButton(onClick = onOpenRecords) {
-                Text(if (selected.size == 1) "Records of this account" else "Records of these accounts")
+                Text(if (selected.size == 1) tr("Records of this account", "Buchungen dieses Kontos") else tr("Records of these accounts", "Buchungen dieser Konten"))
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
@@ -581,8 +585,8 @@ private fun syncHint(state: WalletUiState, account: Account): String? {
     }
     val days = (now - updated) / 86_400L
     return when {
-        updated <= 0L -> "Not synced"
-        days > 3L -> "$days days old"
+        updated <= 0L -> tr("Not synced", "Kein Abruf")
+        days > 3L -> tr("$days days old", "$days Tage alt")
         else -> null
     }
 }
@@ -655,12 +659,12 @@ fun RecordRow(
     val isSplit = booking.splitCount > 0u || splits.isNotEmpty()
     val splitCount = if (splits.isNotEmpty()) splits.size else booking.splitCount.toInt()
     val catColor = if (isSplit) WalletTransferBlue else parseHexColor(booking.categoryColorHex, Color(0xFF78909C))
-    val title = booking.merchantName.ifBlank { booking.counterparty.ifBlank { "Transaction" } }
+    val title = recordLabel(booking.merchantName.ifBlank { booking.counterparty }).ifBlank { tr("Transaction", "Buchung") }
     val subtitleParts = buildList {
         if (isSplit) {
-            add("Split ($splitCount parts)")
+            add(tr("Split ($splitCount parts)", "Aufgeteilt ($splitCount Teile)"))
         } else {
-            add(booking.categoryName.ifBlank { "Uncategorized" })
+            add(categoryLabel(booking.categoryName).ifBlank { tr("Uncategorized", "Ohne Kategorie") })
         }
         add(booking.accountName)
         if (showDate) add(formatShortDate(booking.bookingDate))
@@ -710,7 +714,7 @@ fun RecordRow(
                             isSplit -> Icons.AutoMirrored.Rounded.CallSplit
                             else -> categoryIcon(booking.categorySymbol, booking.categoryName)
                         },
-                        contentDescription = if (isSelected) "Selected" else if (isSplit) "Split transaction" else "Change category",
+                        contentDescription = if (isSelected) tr("Selected", "Ausgewählt") else if (isSplit) tr("Split transaction", "Aufgeteilte Buchung") else tr("Change category", "Kategorie ändern"),
                         tint = if (isSelected) Color.White else catColor,
                         modifier = Modifier.size(22.dp),
                     )
@@ -726,7 +730,7 @@ fun RecordRow(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Confirmed",
+                            contentDescription = tr("Confirmed", "Geprüft"),
                             tint = WalletEmerald,
                             modifier = Modifier.size(15.dp),
                         )
@@ -751,7 +755,7 @@ fun RecordRow(
                             color = WalletTransferBlue.copy(alpha = 0.14f),
                         ) {
                             Text(
-                                text = "Split · $splitCount",
+                                text = tr("Split · $splitCount", "Aufgeteilt · $splitCount"),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = WalletTransferBlue,
@@ -767,7 +771,7 @@ fun RecordRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val notePreview = booking.note.trim().ifBlank { booking.purpose.trim() }
+                val notePreview = booking.note.trim().ifBlank { recordLabel(booking.purpose).trim() }
                 if (notePreview.isNotBlank() && !notePreview.equals(title, ignoreCase = true)) {
                     Text(
                         text = "\"$notePreview\"",
@@ -843,8 +847,8 @@ fun RecordRow(
                     val label = when {
                         targetAccName != null -> "⇄ $targetAccName"
                         sp.note.startsWith("⇄") -> sp.note
-                        spCat != null -> spCat.editName.ifBlank { spCat.name }
-                        else -> "Uncategorized"
+                        spCat != null -> spCat.label
+                        else -> tr("Uncategorized", "Ohne Kategorie")
                     }
                     val cleanNote = if (sp.note.startsWith("⇄")) "" else sp.note
                     val extraNote = if (cleanNote.isNotBlank()) " · $cleanNote" else ""

@@ -103,7 +103,11 @@ import de.girocrab.wallet.model.SplitTransferSpec
 import de.girocrab.wallet.model.TransferLink
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
-import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.model.label
+import de.girocrab.wallet.model.pathLabel
+import de.girocrab.wallet.model.recordLabel
+import de.girocrab.wallet.platform.formatNumber
+import de.girocrab.wallet.platform.formatShares
 import de.girocrab.wallet.platform.privacyScreenSubtitle
 import de.girocrab.wallet.platform.privacyScreenTitle
 import de.girocrab.wallet.platform.rememberFilePicker
@@ -111,6 +115,7 @@ import de.girocrab.wallet.platform.rememberFileSaver
 import de.girocrab.wallet.platform.toCentsOrNull
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.utcMillisToDate
 import de.girocrab.wallet.ui.components.DiscardChanges
 import de.girocrab.wallet.ui.components.Switch
@@ -238,12 +243,12 @@ fun RecordDetailSheet(
 
     var isExpense by remember(booking.id) { mutableStateOf(booking.amountCents < 0L) }
     var amountText by remember(booking.id) {
-        mutableStateOf(formatDecimal(abs(booking.amountCents) / 100.0, 2))
+        mutableStateOf(formatNumber(abs(booking.amountCents) / 100.0, 2))
     }
     var dateText by remember(booking.id) { mutableStateOf(booking.bookingDate.take(10)) }
     var selectedCategoryId by remember(booking.id) { mutableStateOf(booking.categoryId) }
-    var counterpartyText by remember(booking.id) { mutableStateOf(booking.counterparty) }
-    var purposeText by remember(booking.id) { mutableStateOf(booking.purpose) }
+    var counterpartyText by remember(booking.id) { mutableStateOf(recordLabel(booking.counterparty)) }
+    var purposeText by remember(booking.id) { mutableStateOf(recordLabel(booking.purpose)) }
     var noteText by remember(booking.id) { mutableStateOf(booking.note) }
     var selectedTagIds by remember(booking.id) { mutableStateOf(booking.tags.map { it.id }.toSet()) }
     // Saving confirms the record; the list is the place to undo that
@@ -282,7 +287,7 @@ fun RecordDetailSheet(
                     uuid = s.uuid,
                     categoryId = if (resolvedTransferAcc != null) null else s.categoryId,
                     transferAccountId = resolvedTransferAcc,
-                    amountText = formatDecimal(abs(s.amountCents) / 100.0, 2),
+                    amountText = formatNumber(abs(s.amountCents) / 100.0, 2),
                     note = if (legacyMatchedAcc != null && s.note.startsWith("⇄ ")) "" else s.note,
                 )
             }
@@ -324,6 +329,8 @@ fun RecordDetailSheet(
                         } else {
                             !isManualAccount || absAmountCents > 0L
                         }
+    // Names CashFolio gave are saved in English, so an unchanged field keeps the saved text
+    fun toSave(text: String, saved: String) = if (text == recordLabel(saved)) saved else text
     val save = save@{
                             if (isTradeLocked) {
                                 onSaveFull(
@@ -382,8 +389,8 @@ fun RecordDetailSheet(
                                     transferToId,
                                     absAmountCents.takeIf { it > 0L } ?: abs(booking.amountCents),
                                     dateText,
-                                    counterpartyText,
-                                    purposeText,
+                                    toSave(counterpartyText, booking.counterparty),
+                                    toSave(purposeText, booking.purpose),
                                     noteText,
                                     selectedTagIds.toList(),
                                     checked,
@@ -393,8 +400,8 @@ fun RecordDetailSheet(
                                     signedAmountCents,
                                     dateText,
                                     selectedCategoryId,
-                                    counterpartyText,
-                                    purposeText,
+                                    toSave(counterpartyText, booking.counterparty),
+                                    toSave(purposeText, booking.purpose),
                                     noteText,
                                     selectedTagIds.toList(),
                                     checked,
@@ -426,17 +433,17 @@ fun RecordDetailSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.material3.IconButton(onClick = { if (changed) askDiscard = true else onDismiss() }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    Icon(Icons.Rounded.Close, contentDescription = tr("Close", "Schließen"))
                 }
                 Text(
-                    text = if (isTradeLocked) "ETF trade" else "Edit record",
+                    text = if (isTradeLocked) tr("ETF trade", "ETF-Order") else tr("Edit record", "Buchung bearbeiten"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 if (!isTradeLocked) {
                     androidx.compose.material3.IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Rounded.Delete, contentDescription = tr("Delete", "Löschen"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -484,7 +491,7 @@ fun RecordDetailSheet(
 
                 if (isTradeLocked) {
                     val trade = linkedTrade!!
-                    val sharesLabel = formatDecimal(trade.shares, 4).trimEnd('0').trimEnd('.')
+                    val sharesLabel = formatShares(trade.shares)
                     androidx.compose.material3.Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
@@ -494,15 +501,15 @@ fun RecordDetailSheet(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val side = if (trade.isBuy) "BUY" else "SELL"
+                            val side = if (trade.isBuy) tr("BUY", "KAUF") else tr("SELL", "VERKAUF")
                             Text(
-                                text = "Linked ETF Trade ($side $sharesLabel ${trade.symbol})",
+                                text = tr("Linked ETF Trade ($side $sharesLabel ${trade.symbol})", "Zugehörige Order ($side $sharesLabel ${trade.symbol})"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Text(
-                                text = "Trade date: $dateText · Amount, date & deletion are locked here to keep your portfolio in sync. Manage or delete this trade in Investments & ETFs.",
+                                text = tr("Trade date: $dateText · Amount, date & deletion are locked here to keep your portfolio in sync. Manage or delete this trade in Investments & ETFs.", "Datum der Order: $dateText. Betrag und Datum änderst du bei deinen Anlagen, damit beides zusammenpasst. Dort kannst du die Order auch löschen."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -512,7 +519,7 @@ fun RecordDetailSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
                                 ) {
-                                    Text("Open Investments & ETFs")
+                                    Text(tr("Open Investments & ETFs", "Zu deinen Anlagen"))
                                 }
                             }
                         }
@@ -525,7 +532,7 @@ fun RecordDetailSheet(
                             value = amountText,
                             onValueChange = { amountText = it },
                             modifier = Modifier.weight(1f),
-                            label = { Text("Amount (${booking.currency})") },
+                            label = { Text(tr("Amount (${booking.currency})", "Betrag (${booking.currency})")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -549,7 +556,7 @@ fun RecordDetailSheet(
                     if (!isManualAccount) {
                         val other = if (ownIsFrom) toAcc else fromAcc
                         AccountSelectorCard(
-                            label = if (ownIsFrom) "Moved to" else "Came from",
+                            label = if (ownIsFrom) tr("Moved to", "Umgebucht auf") else tr("Came from", "Umgebucht von"),
                             account = other,
                             accountIndex = allAccounts.indexOfFirst { it.id == other?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
@@ -562,7 +569,7 @@ fun RecordDetailSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         AccountSelectorCard(
-                            label = "From",
+                            label = tr("From", "Von"),
                             account = fromAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == fromAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
@@ -580,10 +587,10 @@ fun RecordDetailSheet(
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                         ) {
-                            Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap accounts", tint = WalletTransferBlue, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = tr("Swap accounts", "Konten tauschen"), tint = WalletTransferBlue, modifier = Modifier.size(20.dp))
                         }
                         AccountSelectorCard(
-                            label = "To",
+                            label = tr("To", "Nach"),
                             account = toAcc,
                             accountIndex = allAccounts.indexOfFirst { it.id == toAcc?.id }.coerceAtLeast(0),
                             privacyMode = privacyMode,
@@ -594,10 +601,10 @@ fun RecordDetailSheet(
                     if (!isManualAccount) {
                         Text(
                             text = if (canSwitchTransfer) {
-                                "Pick the other account, or leave it empty if it isn't in CashFolio. " +
-                                    "In a synced account, the matching record is linked. In a manual account, it is created."
+                                tr("Pick the other account, or leave it empty if it isn't in CashFolio. ", "Wähl das andere Konto aus oder lass das Feld leer, wenn es nicht in CashFolio ist. ") +
+                                    tr("In a synced account, the matching record is linked. In a manual account, it is created.", "Bei verbundenen Konten wird die passende Buchung verknüpft, bei eigenen Konten wird sie angelegt.")
                             } else {
-                                "To undo this transfer, first delete its record in the manual account."
+                                tr("To undo this transfer, first delete its record in the manual account.", "Um die Umbuchung aufzuheben, lösch zuerst die Gegenbuchung im eigenen Konto.")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -634,9 +641,9 @@ fun RecordDetailSheet(
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Category", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(tr("Category", "Kategorie"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = chosenCategory?.path?.ifBlank { chosenCategory.name } ?: "Uncategorized",
+                                        text = chosenCategory?.pathLabel ?: tr("Uncategorized", "Ohne Kategorie"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -650,12 +657,12 @@ fun RecordDetailSheet(
                             TextButton(onClick = {
                                 splitParts = listOf(EditableSplitPart(categoryId = selectedCategoryId), EditableSplitPart())
                                 splitsExpanded = true
-                            }) { Text("Split") }
+                            }) { Text(tr("Split", "Aufteilen")) }
                         }
                     }
                     if (booking.isPending) {
                         Text(
-                            text = "Not booked by the bank yet. You can split it after that.",
+                            text = tr("Not booked by the bank yet. You can split it after that.", "Von der Bank noch nicht gebucht. Danach kannst du sie aufteilen."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -670,12 +677,12 @@ fun RecordDetailSheet(
                         splitParts = splitParts.toMutableList().also { it[idx] = part }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Split", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(tr("Split", "Aufteilen"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
                             selectedCategoryId = splitParts.firstOrNull()?.categoryId ?: selectedCategoryId
                             splitsExpanded = false
                             splitParts = emptyList()
-                        }) { Text("Undo split") }
+                        }) { Text(tr("Undo split", "Nicht aufteilen")) }
                     }
                     splitParts.forEachIndexed { idx, part ->
                         SplitPartRow(
@@ -697,9 +704,9 @@ fun RecordDetailSheet(
                         )
                     }
                     if (rest <= 0L) {
-                        Text("The other parts are more than the record itself", style = MaterialTheme.typography.bodySmall, color = WalletExpenseRed)
+                        Text(tr("The other parts are more than the record itself", "Die anderen Teile ergeben mehr als die ganze Buchung"), style = MaterialTheme.typography.bodySmall, color = WalletExpenseRed)
                     }
-                    TextButton(onClick = { splitParts = splitParts + EditableSplitPart() }) { Text("Add another part") }
+                    TextButton(onClick = { splitParts = splitParts + EditableSplitPart() }) { Text(tr("Add another part", "Weiterer Teil")) }
                 }
 
                 if (!isTradeLocked) {
@@ -707,7 +714,7 @@ fun RecordDetailSheet(
                         value = counterpartyText,
                         onValueChange = { counterpartyText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Payee") },
+                        label = { Text(tr("Payee", "Empfänger/Absender")) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                     )
@@ -716,7 +723,7 @@ fun RecordDetailSheet(
                     value = noteText,
                     onValueChange = { noteText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Note") },
+                    label = { Text(tr("Note", "Notiz")) },
                     maxLines = 3,
                     shape = RoundedCornerShape(12.dp),
                 )
@@ -732,12 +739,12 @@ fun RecordDetailSheet(
                         )
                     }
                     if (showAllLabels) {
-                        TextButton(onClick = { showNewTagInput = !showNewTagInput }) { Text(if (showNewTagInput) "Cancel" else "New label") }
-                        TextButton(onClick = { showAllLabels = false; showNewTagInput = false }) { Text("Done") }
+                        TextButton(onClick = { showNewTagInput = !showNewTagInput }) { Text(if (showNewTagInput) tr("Cancel", "Abbrechen") else tr("New label", "Neues Label")) }
+                        TextButton(onClick = { showAllLabels = false; showNewTagInput = false }) { Text(tr("Done", "Fertig")) }
                     } else {
                         androidx.compose.material3.AssistChip(
                             onClick = { showAllLabels = true },
-                            label = { Text(if (selectedTagIds.isEmpty()) "Add label" else "Change labels") },
+                            label = { Text(if (selectedTagIds.isEmpty()) tr("Add label", "Label hinzufügen") else tr("Change labels", "Labels ändern")) },
                         )
                     }
                 }
@@ -751,7 +758,7 @@ fun RecordDetailSheet(
                             value = newTagName,
                             onValueChange = { newTagName = it },
                             modifier = Modifier.weight(1f),
-                            label = { Text("Label name") },
+                            label = { Text(tr("Label name", "Name des Labels")) },
                             singleLine = true,
                             shape = RoundedCornerShape(10.dp),
                         )
@@ -765,13 +772,13 @@ fun RecordDetailSheet(
                                 }
                             },
                             enabled = newTagName.isNotBlank(),
-                        ) { Text("Add") }
+                        ) { Text(tr("Add", "Hinzufügen")) }
                     }
                 }
 
                 if (!isTradeLocked) {
                     TextButton(onClick = { showMore = !showMore }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showMore) "Fewer options" else "More options")
+                        Text(if (showMore) tr("Fewer options", "Weniger Optionen") else tr("More options", "Mehr Optionen"))
                         Icon(
                             if (showMore) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                             contentDescription = null,
@@ -783,25 +790,25 @@ fun RecordDetailSheet(
                         value = purposeText,
                         onValueChange = { purposeText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text(if (isManualAccount) "Description" else "Description from the bank") },
+                        label = { Text(if (isManualAccount) tr("Description", "Beschreibung") else tr("Description from the bank", "Verwendungszweck")) },
                         maxLines = 4,
                         shape = RoundedCornerShape(12.dp),
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { showRecurringMenu = !showRecurringMenu }) { Text("Repeats") }
+                        OutlinedButton(onClick = { showRecurringMenu = !showRecurringMenu }) { Text(tr("Repeats", "Wiederholt sich")) }
                         if (isManualAccount) {
                             OutlinedButton(onClick = {
                                 onDuplicate()
                                 onDismiss()
-                            }) { Text("Duplicate") }
+                            }) { Text(tr("Duplicate", "Duplizieren")) }
                         }
                     }
                 if (showRecurringMenu) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            RecurrenceInterval.MONTHLY to "Monthly",
-                            RecurrenceInterval.QUARTERLY to "Quarterly",
-                            RecurrenceInterval.YEARLY to "Yearly",
+                            RecurrenceInterval.MONTHLY to tr("Monthly", "Monatlich"),
+                            RecurrenceInterval.QUARTERLY to tr("Quarterly", "Vierteljährlich"),
+                            RecurrenceInterval.YEARLY to tr("Yearly", "Jährlich"),
                         ).forEach { (interval, lbl) ->
                             FilterChip(
                                 selected = false,
@@ -822,13 +829,13 @@ fun RecordDetailSheet(
                 onClick = save,
                 enabled = canSave,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).height(50.dp),
-            ) { Text("Save", fontWeight = FontWeight.SemiBold) }
+            ) { Text(tr("Save", "Speichern"), fontWeight = FontWeight.SemiBold) }
         }
     }
 
     transferPickerForFrom?.let { pickingFrom ->
         AccountPickerDialog(
-            title = if (pickingFrom) "From which account?" else "To which account?",
+            title = if (pickingFrom) tr("From which account?", "Von welchem Konto?") else tr("To which account?", "Auf welches Konto?"),
             accounts = if (isManualAccount) allAccounts else allAccounts.filter { it.id != booking.accountId },
             selectedId = if (pickingFrom) transferFromId else transferToId,
             privacyMode = privacyMode,
@@ -861,8 +868,8 @@ fun RecordDetailSheet(
     splitTransferPickerIndex?.let { idx ->
         val otherManualAccounts = manualAccounts.filter { it.id != booking.accountId }
         AccountPickerDialog(
-            title = "Transfer this part to",
-            subtitle = "It then counts as neither spending nor income",
+            title = tr("Transfer this part to", "Diesen Teil umbuchen auf"),
+            subtitle = tr("It then counts as neither spending nor income", "Er zählt dann weder als Ausgabe noch als Einnahme"),
             accounts = otherManualAccounts,
             selectedId = splitParts.getOrNull(idx)?.transferAccountId,
             privacyMode = privacyMode,
@@ -909,7 +916,7 @@ fun RecordDetailSheet(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -919,9 +926,9 @@ fun RecordDetailSheet(
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete record?") },
-            text = { Text("It cannot be brought back.") },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            title = { Text(tr("Delete record?", "Buchung löschen?")) },
+            text = { Text(tr("It cannot be brought back.", "Das lässt sich nicht rückgängig machen.")) },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -929,7 +936,7 @@ fun RecordDetailSheet(
                         onDelete()
                         onDismiss()
                     },
-                ) { Text("Delete", color = WalletExpenseRed) }
+                ) { Text(tr("Delete", "Löschen"), color = WalletExpenseRed) }
             },
         )
     }
@@ -967,9 +974,9 @@ private fun SplitPartRow(
                 ) {
                     Text(
                         text = when {
-                            isTransfer -> "To ${transferAccount?.name ?: "account"}"
-                            category != null -> category.editName.ifBlank { category.name }
-                            else -> "Choose category"
+                            isTransfer -> tr("To ${transferAccount?.name ?: "account"}", "Auf ${transferAccount?.name ?: "Konto"}")
+                            category != null -> category.label
+                            else -> tr("Choose category", "Kategorie wählen")
                         },
                         color = if (isTransfer) WalletTransferBlue else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -978,7 +985,7 @@ private fun SplitPartRow(
                 }
                 if (rest != null) {
                     Column(modifier = Modifier.weight(0.95f), horizontalAlignment = Alignment.End) {
-                        Text("What's left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("What's left", "Rest"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             rest,
                             style = MaterialTheme.typography.titleMedium,
@@ -992,7 +999,7 @@ private fun SplitPartRow(
                         value = part.amountText,
                         onValueChange = { onChange(part.copy(amountText = it)) },
                         modifier = Modifier.weight(0.95f),
-                        label = { Text("Amount", maxLines = 1) },
+                        label = { Text(tr("Amount", "Betrag"), maxLines = 1) },
                         isError = isError,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -1008,19 +1015,19 @@ private fun SplitPartRow(
                         onChange(part.copy(note = it))
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
-                    label = { Text("Note") },
+                    label = { Text(tr("Note", "Notiz")) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                 )
             }
             Row {
-                if (!showNote && part.note.isBlank()) TextButton(onClick = { showNote = true }) { Text("Add note") }
+                if (!showNote && part.note.isBlank()) TextButton(onClick = { showNote = true }) { Text(tr("Add note", "Notiz hinzufügen")) }
                 if (isTransfer) {
-                    TextButton(onClick = { onChange(part.copy(transferAccountId = null)) }) { Text("No transfer") }
+                    TextButton(onClick = { onChange(part.copy(transferAccountId = null)) }) { Text(tr("No transfer", "Keine Umbuchung")) }
                 } else if (canTransfer) {
-                    TextButton(onClick = onChooseAccount) { Text("Transfer") }
+                    TextButton(onClick = onChooseAccount) { Text(tr("Transfer", "Umbuchung")) }
                 }
-                if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove") }
+                if (onRemove != null) TextButton(onClick = onRemove) { Text(tr("Remove", "Entfernen")) }
             }
         }
     }
@@ -1069,7 +1076,7 @@ fun AddAccountSheet(
         scope.launch {
             picked.onFailure { e ->
                 isPreviewing = false
-                csvError = "Could not read file: ${e.message ?: e::class.simpleName}"
+                csvError = tr("Could not read file: ${e.message ?: e::class.simpleName}", "Datei konnte nicht gelesen werden: ${e.message ?: e::class.simpleName}")
             }.onSuccess { file ->
                 val displayName = file.name
                 val bytes = file.bytes
@@ -1085,7 +1092,7 @@ fun AddAccountSheet(
                         }
                     }
                 }.onFailure { e ->
-                    csvError = e.message ?: "Unsupported CSV format"
+                    csvError = e.message ?: tr("Unsupported CSV format", "Dieses CSV-Format wird nicht unterstützt")
                 }
             }
         }
@@ -1100,7 +1107,7 @@ fun AddAccountSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Add account",
+                text = tr("Add account", "Konto hinzufügen"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -1109,12 +1116,12 @@ fun AddAccountSheet(
                 Tab(
                     selected = tabIndex == 0,
                     onClick = { tabIndex = 0 },
-                    text = { Text("Manual") },
+                    text = { Text(tr("Manual", "Selbst eintragen")) },
                 )
                 Tab(
                     selected = tabIndex == 1,
                     onClick = { tabIndex = 1 },
-                    text = { Text("From a file") },
+                    text = { Text(tr("From a file", "Aus einer Datei")) },
                 )
             }
 
@@ -1128,7 +1135,7 @@ fun AddAccountSheet(
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
-                Text("Type", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Type", "Art"), style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(kinds) { kind ->
                         FilterChip(
@@ -1142,7 +1149,7 @@ fun AddAccountSheet(
                     value = balanceText,
                     onValueChange = { balanceText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Starting balance (EUR)") },
+                    label = { Text(tr("Starting balance (EUR)", "Anfangssaldo (EUR)")) },
                     isError = balanceCents == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -1159,11 +1166,11 @@ fun AddAccountSheet(
                         .height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Create account", fontWeight = FontWeight.Bold)
+                    Text(tr("Create account", "Konto anlegen"), fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
-                    text = "Creates the account and its records from a file, for example an export of your bank.",
+                    text = tr("Creates the account and its records from a file, for example an export of your bank.", "Legt das Konto samt Buchungen aus einer Datei an, zum Beispiel aus einem Export deiner Bank."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1179,7 +1186,7 @@ fun AddAccountSheet(
                         Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(csvFileName ?: "Choose a CSV, CAMT or MT940 file")
+                    Text(csvFileName ?: tr("Choose a CSV, CAMT or MT940 file", "CSV-, CAMT- oder MT940-Datei wählen"))
                 }
 
                 csvError?.let { err ->
@@ -1205,20 +1212,20 @@ fun AddAccountSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = "${prev.newBookings} records found",
+                                text = tr("${prev.newBookings} records found", "${prev.newBookings} Buchungen gefunden"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             if (prev.dateRangeStart != null && prev.dateRangeEnd != null) {
                                 Text(
-                                    text = "${formatDateWithYear(prev.dateRangeStart)} to ${formatDateWithYear(prev.dateRangeEnd)}",
+                                    text = tr("${formatDateWithYear(prev.dateRangeStart)} to ${formatDateWithYear(prev.dateRangeEnd)}", "${formatDateWithYear(prev.dateRangeStart)} bis ${formatDateWithYear(prev.dateRangeEnd)}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (prev.detectedCategories.isNotEmpty()) {
                                 Text(
-                                    text = "${prev.detectedCategories.size} categories",
+                                    text = tr("${prev.detectedCategories.size} categories", "${prev.detectedCategories.size} Kategorien"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1242,7 +1249,7 @@ fun AddAccountSheet(
                         shape = RoundedCornerShape(12.dp),
                     ) {
                         Text(
-                            text = if (isImporting) "Importing..." else "Create account with ${prev.newBookings} records",
+                            text = if (isImporting) tr("Importing...", "Wird importiert …") else tr("Create account with ${prev.newBookings} records", "Konto mit ${prev.newBookings} Buchungen anlegen"),
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -1282,7 +1289,7 @@ fun BudgetEditorSheet(
     var amountText by remember(editingBudget?.id) {
         mutableStateOf(
             if (editingBudget != null) {
-                formatDecimal(editingBudget.amountCents / 100.0, 2)
+                formatNumber(editingBudget.amountCents / 100.0, 2)
             } else {
                 ""
             },
@@ -1322,7 +1329,7 @@ fun BudgetEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (editingBudget == null) "New budget" else "Edit budget",
+                text = if (editingBudget == null) tr("New budget", "Neues Budget") else tr("Edit budget", "Budget bearbeiten"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -1332,7 +1339,7 @@ fun BudgetEditorSheet(
                 onValueChange = { name = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Name") },
-                placeholder = { Text("Groceries, holidays, …") },
+                placeholder = { Text(tr("Groceries, holidays, …", "Lebensmittel, Urlaub, …")) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
@@ -1351,7 +1358,7 @@ fun BudgetEditorSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text("Period", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Period", "Zeitraum"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(period.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         }
                         Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null)
@@ -1379,8 +1386,8 @@ fun BudgetEditorSheet(
                     value = amountText,
                     onValueChange = { amountText = it },
                     modifier = Modifier.weight(1.4f),
-                    label = { Text("Amount") },
-                    placeholder = { Text("0.00") },
+                    label = { Text(tr("Amount", "Betrag")) },
+                    placeholder = { Text(tr("0.00", "0,00")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -1389,14 +1396,14 @@ fun BudgetEditorSheet(
                     value = currency,
                     onValueChange = { currency = it.uppercase().take(3) },
                     modifier = Modifier.weight(0.7f),
-                    label = { Text("Currency") },
+                    label = { Text(tr("Currency", "Währung")) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                 )
             }
 
             HorizontalDivider()
-            Text("What counts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(tr("What counts", "Was zählt"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
 
             // Categories multi-select row
             androidx.compose.material3.Surface(
@@ -1411,9 +1418,9 @@ fun BudgetEditorSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("Categories", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Categories", "Kategorien"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = if (selectedCategoryIds.isEmpty()) "All categories" else "${selectedCategoryIds.size} item${if (selectedCategoryIds.size == 1) "" else "s"}",
+                            text = if (selectedCategoryIds.isEmpty()) tr("All categories", "Alle Kategorien") else tr("${selectedCategoryIds.size} item${if (selectedCategoryIds.size == 1) "" else "s"}", "${selectedCategoryIds.size} ausgewählt"),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1435,9 +1442,9 @@ fun BudgetEditorSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text("Accounts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("Accounts", "Konten"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            text = if (selectedAccountIds.isEmpty()) "All accounts" else "${selectedAccountIds.size} item${if (selectedAccountIds.size == 1) "" else "s"}",
+                            text = if (selectedAccountIds.isEmpty()) tr("All accounts", "Alle Konten") else tr("${selectedAccountIds.size} item${if (selectedAccountIds.size == 1) "" else "s"}", "${selectedAccountIds.size} ausgewählt"),
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -1455,7 +1462,7 @@ fun BudgetEditorSheet(
                 ) {
                     Text("Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = { showLabelsRow = !showLabelsRow }) {
-                        Text(if (showLabelsRow) "Hide" else "+ Add label")
+                        Text(if (showLabelsRow) tr("Hide", "Ausblenden") else tr("+ Add label", "+ Label hinzufügen"))
                     }
                 }
                 if (showLabelsRow) {
@@ -1476,7 +1483,7 @@ fun BudgetEditorSheet(
             }
 
             HorizontalDivider()
-            Text("Notifications", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(tr("Notifications", "Benachrichtigungen"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1484,8 +1491,8 @@ fun BudgetEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Spending fast", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Tell me when I'll probably go over", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Spending fast", "Wird knapp"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(tr("Tell me when I'll probably go over", "Bescheid geben, wenn das Budget voraussichtlich nicht reicht"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = notifyTrendingOver, onCheckedChange = { notifyTrendingOver = it })
             }
@@ -1496,8 +1503,8 @@ fun BudgetEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Over budget", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Tell me when the limit is reached", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Over budget", "Überschritten"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(tr("Tell me when the limit is reached", "Bescheid geben, wenn das Limit erreicht ist"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = notifyOverBudget, onCheckedChange = { notifyOverBudget = it })
             }
@@ -1512,7 +1519,7 @@ fun BudgetEditorSheet(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = WalletExpenseRed),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("Delete")
+                        Text(tr("Delete", "Löschen"))
                     }
                 }
                 Button(
@@ -1534,7 +1541,7 @@ fun BudgetEditorSheet(
                     enabled = name.isNotBlank() && amountCents > 0L,
                     modifier = Modifier.weight(1.3f),
                 ) {
-                    Text("Save", fontWeight = FontWeight.Bold)
+                    Text(tr("Save", "Speichern"), fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -1545,7 +1552,7 @@ fun BudgetEditorSheet(
         MultiCategoryPickerDialog(
             categories = categories,
             selectedIds = selectedCategoryIds,
-            title = "Categories",
+            title = tr("Categories", "Kategorien"),
             onDismiss = { showCategoriesDialog = false },
             onChangeSelection = { selectedCategoryIds = it },
         )
@@ -1553,7 +1560,7 @@ fun BudgetEditorSheet(
 
     if (showAccountsDialog) {
         MultiAccountPickerDialog(
-            title = "Accounts",
+            title = tr("Accounts", "Konten"),
             accounts = accounts,
             selectedIds = selectedAccountIds,
             onDismiss = { showAccountsDialog = false },
@@ -1564,9 +1571,9 @@ fun BudgetEditorSheet(
     if (confirmDelete && editingBudget != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete \"${editingBudget.name}\"?", fontWeight = FontWeight.Bold) },
-            text = { Text("Your records stay as they are.") },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            title = { Text(tr("Delete \"${editingBudget.name}\"?", "„${editingBudget.name}“ löschen?"), fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Your records stay as they are.", "Deine Buchungen bleiben unverändert.")) },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1575,7 +1582,7 @@ fun BudgetEditorSheet(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold) }
             },
         )
     }
@@ -1603,6 +1610,7 @@ fun PrivacySettingsSheet(
     var backupPassword by remember { mutableStateOf("") }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var backupStatusMsg by remember { mutableStateOf<String?>(null) }
+    var backupFailed by remember { mutableStateOf(false) }
     var showRestoreInput by remember { mutableStateOf(false) }
     var restorePassword by remember { mutableStateOf("") }
     var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -1614,9 +1622,10 @@ fun PrivacySettingsSheet(
         pendingExportBytes = null
         isWorkingBackup = false
         if (result != null) {
+            backupFailed = result.isFailure
             backupStatusMsg = result.fold(
-                onSuccess = { "Encrypted backup saved (${size / 1024} KB)" },
-                onFailure = { "Save failed: ${it.message}" },
+                onSuccess = { tr("Encrypted backup saved (${size / 1024} KB)", "Verschlüsseltes Backup gespeichert (${size / 1024} KB)") },
+                onFailure = { tr("Save failed: ${it.message}", "Speichern fehlgeschlagen: ${it.message}") },
             )
         }
     }
@@ -1629,7 +1638,8 @@ fun PrivacySettingsSheet(
             showRestoreInput = true
             backupStatusMsg = null
         }.onFailure { e ->
-            backupStatusMsg = "Could not read file: ${e.message}"
+            backupFailed = true
+            backupStatusMsg = tr("Could not read file: ${e.message}", "Datei konnte nicht gelesen werden: ${e.message}")
         }
     }
 
@@ -1658,12 +1668,12 @@ fun PrivacySettingsSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Settings",
+                        text = tr("Settings", "Einstellungen"),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Your data stays encrypted on this device",
+                        text = tr("Your data stays encrypted on this device", "Deine Daten bleiben verschlüsselt auf diesem Gerät"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1671,10 +1681,10 @@ fun PrivacySettingsSheet(
             }
 
             // 1. ORGANIZE & SYNC
-            SettingsSectionHeader("Your data")
+            SettingsSectionHeader(tr("Your data", "Deine Daten"))
             SettingsGroupCard {
                 val bankSub = if (state.bankConnections.isEmpty()) {
-                    "Connect a bank or track ETFs"
+                    tr("Connect a bank or track ETFs", "Bank verbinden oder ETFs eintragen")
                 } else {
                     val names = state.bankConnections.take(2).joinToString(", ") { it.displayName }
                     val extra = if (state.bankConnections.size > 2) " +${state.bankConnections.size - 2}" else ""
@@ -1683,7 +1693,7 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.AccountBalance,
                     iconTint = WalletEmerald,
-                    title = "Banks and investments",
+                    title = tr("Banks and investments", "Banken und Depots"),
                     subtitle = bankSub,
                     onClick = onOpenBankSync,
                 )
@@ -1694,8 +1704,8 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.SwapHoriz,
                     iconTint = WalletTransferBlue,
-                    title = "Import from another app",
-                    subtitle = "Wallet by BudgetBakers or a CSV file",
+                    title = tr("Import from another app", "Aus anderer App importieren"),
+                    subtitle = tr("Wallet by BudgetBakers or a CSV file", "Wallet von BudgetBakers oder CSV-Datei"),
                     onClick = onOpenWalletMigration,
                 )
                 HorizontalDivider(
@@ -1705,8 +1715,8 @@ fun PrivacySettingsSheet(
                 SettingsNavRow(
                     icon = Icons.Rounded.Category,
                     iconTint = MaterialTheme.colorScheme.primary,
-                    title = "Categories",
-                    subtitle = "Rename, merge and tidy up",
+                    title = tr("Categories", "Kategorien"),
+                    subtitle = tr("Rename, merge and tidy up", "Umbenennen, zusammenführen, aufräumen"),
                     onClick = onOpenCategoryManager,
                 )
                 HorizontalDivider(
@@ -1717,13 +1727,13 @@ fun PrivacySettingsSheet(
                     icon = Icons.Rounded.Label,
                     iconTint = MaterialTheme.colorScheme.tertiary,
                     title = "Labels",
-                    subtitle = "${state.tags.size} label${if (state.tags.size == 1) "" else "s"}",
+                    subtitle = tr("${state.tags.size} label${if (state.tags.size == 1) "" else "s"}", "${state.tags.size} ${if (state.tags.size == 1) "Label" else "Labels"}"),
                     onClick = onOpenTagManager,
                 )
             }
 
             // 2. BILLING CYCLE
-            SettingsSectionHeader("Month")
+            SettingsSectionHeader(tr("Month", "Monat"))
             SettingsGroupCard {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1742,12 +1752,12 @@ fun PrivacySettingsSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Your month starts on day ${state.monthStartDay}",
+                                text = tr("Your month starts on day ${state.monthStartDay}", "Dein Monat beginnt am ${state.monthStartDay}."),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = "For example the day your salary arrives",
+                                text = tr("For example the day your salary arrives", "Zum Beispiel, wenn dein Gehalt kommt"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1761,7 +1771,7 @@ fun PrivacySettingsSheet(
                             FilterChip(
                                 selected = state.monthStartDay == preset,
                                 onClick = { onSetMonthStartDay(preset) },
-                                label = { Text(if (preset == 1) "1st" else "${preset}th") },
+                                label = { Text(if (preset == 1) tr("1st", "1.") else tr("${preset}th", "$preset.")) },
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -1782,13 +1792,13 @@ fun PrivacySettingsSheet(
             }
 
             // 3. PRIVACY & SECURITY
-            SettingsSectionHeader("Privacy")
+            SettingsSectionHeader(tr("Privacy", "Privatsphäre"))
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                     PrivacyToggleRow(
                         icon = Icons.Rounded.VisibilityOff,
-                        title = "Hide amounts",
-                        subtitle = "Shows •••• instead of balances",
+                        title = tr("Hide amounts", "Beträge ausblenden"),
+                        subtitle = tr("Shows •••• instead of balances", "Zeigt •••• statt der Beträge"),
                         checked = state.privacyMode,
                         onCheckedChange = { onTogglePrivacyMode() },
                     )
@@ -1809,8 +1819,8 @@ fun PrivacySettingsSheet(
                     )
                     PrivacyToggleRow(
                         icon = Icons.Rounded.Fingerprint,
-                        title = "App lock",
-                        subtitle = "Ask for fingerprint or face when opening",
+                        title = tr("App lock", "App-Sperre"),
+                        subtitle = tr("Ask for fingerprint or face when opening", "Beim Öffnen Fingerabdruck oder Gesicht prüfen"),
                         checked = state.biometricLockEnabled,
                         onCheckedChange = onToggleBiometricLock,
                     )
@@ -1824,8 +1834,8 @@ fun PrivacySettingsSheet(
                     SettingsNavRow(
                         icon = Icons.Rounded.Backup,
                         iconTint = WalletEmerald,
-                        title = "Save a backup",
-                        subtitle = "One file, protected by your password",
+                        title = tr("Save a backup", "Backup speichern"),
+                        subtitle = tr("One file, protected by your password", "Eine Datei, geschützt mit deinem Passwort"),
                         onClick = { showBackupInput = !showBackupInput },
                     )
 
@@ -1838,7 +1848,7 @@ fun PrivacySettingsSheet(
                                 value = backupPassword,
                                 onValueChange = { backupPassword = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Password, at least 6 characters") },
+                                label = { Text(tr("Password, at least 6 characters", "Passwort, mindestens 6 Zeichen")) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -1864,7 +1874,7 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Choose a folder", fontWeight = FontWeight.Bold)
+                                Text(tr("Choose a folder", "Ordner wählen"), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1877,8 +1887,8 @@ fun PrivacySettingsSheet(
                     SettingsNavRow(
                         icon = Icons.Rounded.UploadFile,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Restore a backup",
-                        subtitle = "Replaces everything in the app",
+                        title = tr("Restore a backup", "Backup wiederherstellen"),
+                        subtitle = tr("Replaces everything in the app", "Ersetzt alles in der App"),
                         onClick = {
                             if (!isWorkingBackup) {
                                 pickRestoreLauncher.launch()
@@ -1892,7 +1902,7 @@ fun PrivacySettingsSheet(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "File: ${pendingRestoreName ?: "backup.sqlite"} (replaces everything in the app)",
+                                text = tr("File: ${pendingRestoreName ?: "backup.sqlite"} (replaces everything in the app)", "Datei: ${pendingRestoreName ?: "backup.sqlite"} (ersetzt alles in der App)"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = WalletExpenseRed,
                             )
@@ -1900,7 +1910,7 @@ fun PrivacySettingsSheet(
                                 value = restorePassword,
                                 onValueChange = { restorePassword = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Password of the backup") },
+                                label = { Text(tr("Password of the backup", "Passwort des Backups")) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -1921,9 +1931,11 @@ fun PrivacySettingsSheet(
                                             pendingRestoreBytes = null
                                             restorePassword = ""
                                             showRestoreInput = false
-                                            backupStatusMsg = "Backup restored"
+                                            backupFailed = false
+                                            backupStatusMsg = tr("Backup restored", "Backup wiederhergestellt")
                                         }.onFailure { e ->
-                                            backupStatusMsg = "Restore failed: ${e.message}"
+                                            backupFailed = true
+                                            backupStatusMsg = tr("Restore failed: ${e.message}", "Wiederherstellen fehlgeschlagen: ${e.message}")
                                         }
                                     }
                                 },
@@ -1932,7 +1944,7 @@ fun PrivacySettingsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text("Replace my data", fontWeight = FontWeight.Bold)
+                                Text(tr("Replace my data", "Meine Daten ersetzen"), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1943,20 +1955,20 @@ fun PrivacySettingsSheet(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (msg.startsWith("Save failed") || msg.startsWith("Restore failed") || msg.startsWith("Could not")) WalletExpenseRed else WalletEmerald,
+                            color = if (backupFailed) WalletExpenseRed else WalletEmerald,
                         )
                     }
                 }
             }
 
             // 5. ABOUT & LICENSES
-            SettingsSectionHeader("About")
+            SettingsSectionHeader(tr("About", "Über CashFolio"))
             SettingsGroupCard {
                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         Text("CashFolio", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Your money, on your device",
+                            text = tr("Your money, on your device", "Dein Geld, auf deinem Gerät"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1966,9 +1978,9 @@ fun PrivacySettingsSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("License", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(tr("License", "Lizenz"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            text = "GNU GPL v3.0 or later",
+                            text = tr("GNU GPL v3.0 or later", "GNU GPL v3.0 oder neuer"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1978,9 +1990,9 @@ fun PrivacySettingsSheet(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        Text("Bank connection and storage", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(tr("Bank connection and storage", "Bankanbindung und Speicherung"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                         Text(
-                            text = "Based on girocrab-core by the GiroCrab contributors, GPL-3.0-or-later",
+                            text = tr("Based on girocrab-core by the GiroCrab contributors, GPL-3.0-or-later", "Basiert auf girocrab-core vom GiroCrab-Team, GPL-3.0-or-later"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2120,7 +2132,7 @@ fun QuickCategoryPickerSheet(
         categories.filter { it.parentId != null }.groupBy { it.parentId!! }
     }
     var activeParent by remember { mutableStateOf<Category?>(null) }
-    val title = booking.merchantName.ifBlank { booking.counterparty.ifBlank { "Transaction" } }
+    val title = recordLabel(booking.merchantName.ifBlank { booking.counterparty }).ifBlank { tr("Transaction", "Buchung") }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -2141,17 +2153,17 @@ fun QuickCategoryPickerSheet(
                 ) {
                     if (activeParent != null) {
                         androidx.compose.material3.IconButton(onClick = { activeParent = null }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Back", "Zurück"))
                         }
                     }
                     Column {
                         Text(
-                            text = activeParent?.name ?: "Choose category",
+                            text = activeParent?.name ?: tr("Choose category", "Kategorie wählen"),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = if (activeParent != null) "Choose subcategory" else title,
+                            text = if (activeParent != null) tr("Choose subcategory", "Unterkategorie wählen") else title,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -2166,7 +2178,7 @@ fun QuickCategoryPickerSheet(
                             onDismiss()
                         },
                     ) {
-                        Text("Clear")
+                        Text(tr("Clear", "Keine Kategorie"))
                     }
                 }
             }
@@ -2209,14 +2221,14 @@ fun QuickCategoryPickerSheet(
                                 ) {
                                     Icon(
                                         imageVector = categoryIcon(cat.sfSymbol, cat.name),
-                                        contentDescription = cat.name,
+                                        contentDescription = cat.label,
                                         tint = if (selected) Color.White else c,
                                         modifier = Modifier.size(22.dp),
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = cat.name,
+                                    text = cat.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
@@ -2259,14 +2271,14 @@ fun QuickCategoryPickerSheet(
                         ) {
                             Icon(
                                 imageVector = categoryIcon(cat.sfSymbol, cat.name),
-                                contentDescription = cat.name,
+                                contentDescription = cat.label,
                                 tint = if (selected) Color.White else parentColor,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = if (isGeneral) "${parent.name} in general" else cat.name,
+                            text = if (isGeneral) tr("${parent.label} in general", "${parent.label} allgemein") else cat.label,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = if (selected || isGeneral) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,

@@ -56,7 +56,10 @@ import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.FilterTemplate
 import de.girocrab.wallet.model.StatsTab
 import de.girocrab.wallet.model.WalletUiState
+import de.girocrab.wallet.model.label
 import de.girocrab.wallet.platform.shortName
+import de.girocrab.wallet.platform.isGerman
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.CashFlowTrendChart
 import de.girocrab.wallet.ui.components.ColumnTrackBarChart
@@ -187,8 +190,8 @@ private fun SpendingTab(
                 val total = sums.values.sum().coerceAtLeast(1L)
                 sums.entries.sortedByDescending { it.value }.map { (id, cents) ->
                     val c = catById.getValue(id)
-                    val name = c.editName.ifBlank { c.name }
-                    CategorySpending(id, if (id == openId) "$name (general)" else name, c.colorHex, c.sfSymbol, cents, cents.toFloat() / total)
+                    val name = c.label
+                    CategorySpending(id, if (id == openId) tr("$name (general)", "$name (allgemein)") else name, c.colorHex, c.sfSymbol, cents, cents.toFloat() / total)
                 }.withDistinctColors()
             }
         }
@@ -208,14 +211,14 @@ private fun SpendingTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WalletDashboardCard(
-            title = openCategory?.editName ?: "Spent",
+            title = openCategory?.label ?: tr("Spent", "Ausgegeben"),
             subtitle = state.activePeriodLabel,
             trailing = if (openCategoryId == null) null else {
                 {
                     TextButton(onClick = { onOpenCategory(null) }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("All categories")
+                        Text(tr("All categories", "Alle Kategorien"))
                     }
                 }
             },
@@ -227,14 +230,14 @@ private fun SpendingTab(
             if (openCategoryId == null) {
                 Spacer(Modifier.height(12.dp))
                 WalletSegmentedToggle(
-                    options = listOf("By category", "By label"),
+                    options = listOf(tr("By category", "Nach Kategorie"), tr("By label", "Nach Label")),
                     selectedIndex = if (byLabel) 1 else 0,
                     onSelect = { byLabel = it == 1 },
                 )
             }
             Spacer(Modifier.height(14.dp))
             if (items.isEmpty()) {
-                Hint("Nothing spent in this period.")
+                Hint(tr("Nothing spent in this period.", "In diesem Zeitraum nichts ausgegeben."))
             } else {
                 // Records can carry several labels, so labels don't add up to a whole
                 if (!byLabel) {
@@ -246,7 +249,7 @@ private fun SpendingTab(
                             privacyMode = state.privacyMode,
                             size = 196.dp,
                             strokeWidth = 28.dp,
-                            centerLabel = openCategory?.editName ?: "Spent",
+                            centerLabel = openCategory?.label ?: tr("Spent", "Ausgegeben"),
                             onSliceClick = { slice -> openItem(slice)?.invoke() },
                             onCenterClick = { onOpenCategory(null) },
                         )
@@ -263,7 +266,7 @@ private fun SpendingTab(
                     )
                 }
                 if (openCategoryId != null) {
-                    TextButton(onClick = { onOpenCategoryRecords(openCategoryId) }) { Text("See all records") }
+                    TextButton(onClick = { onOpenCategoryRecords(openCategoryId) }) { Text(tr("See all records", "Alle Buchungen ansehen")) }
                 }
             }
         }
@@ -274,7 +277,7 @@ private fun SpendingTab(
                 .map { (month, list) -> monthLabel(month) to list.sumOf { abs(it.amountCents) } }
         }
         if (months.size > 2) {
-            WalletDashboardCard(title = "Month by month") {
+            WalletDashboardCard(title = tr("Month by month", "Monat für Monat")) {
                 ColumnTrackBarChart(
                     bars = months, barColor = WalletEmerald, privacyMode = state.privacyMode,
                     currency = state.primaryCurrency, chartHeight = 96.dp,
@@ -288,7 +291,7 @@ private fun SpendingTab(
             expenses.filter { openCategoryId == null || isIn(it.categoryId, openCategoryId) }.sortedBy { it.amountCents }.take(5)
         }
         if (biggest.isNotEmpty()) {
-            WalletDashboardCard(title = "Biggest expenses") {
+            WalletDashboardCard(title = tr("Biggest expenses", "Größte Ausgaben")) {
                 val accountsById = remember(state.accounts) { state.accounts.associateBy { it.id } }
                 biggest.forEachIndexed { idx, b ->
                     RecordRow(
@@ -313,11 +316,11 @@ private fun SpendingTab(
 @Composable
 private fun NeedsAndWantsCard(state: WalletUiState) {
     val split = state.spendingNature
-    WalletDashboardCard(title = "Essentials and extras", subtitle = "Estimated from your categories") {
+    WalletDashboardCard(title = tr("Essentials and extras", "Notwendiges und Extras"), subtitle = tr("Estimated from your categories", "Anhand deiner Kategorien geschätzt")) {
         val rows = listOf(
-            Triple("Essentials", split.needsCents, WalletTransferBlue),
+            Triple(tr("Essentials", "Notwendiges"), split.needsCents, WalletTransferBlue),
             Triple("Extras", split.wantsCents, WalletAmber),
-            Triple("Put aside", split.savingsCents, WalletEmerald),
+            Triple(tr("Put aside", "Zurückgelegt"), split.savingsCents, WalletEmerald),
         ).filter { it.second > 0L }
         ShareBar(rows.map { it.third to it.second })
         Spacer(Modifier.height(8.dp))
@@ -335,7 +338,7 @@ private fun spendingByLabel(state: WalletUiState, expenses: List<Booking>): List
         .map { (id, list) ->
             val tag = id?.let { tagById[it] }
             val cents = list.sumOf { -it.amountCents }
-            CategorySpending(id, tag?.name ?: "No label", tag?.colorHex?.ifBlank { null } ?: "#8B8F94", "", cents, cents.toFloat() / total)
+            CategorySpending(id, tag?.name ?: tr("No label", "Ohne Label"), tag?.colorHex?.ifBlank { null } ?: "#8B8F94", "", cents, cents.toFloat() / total)
         }
         .sortedByDescending { it.amountCents }
 }
@@ -350,22 +353,22 @@ private fun InAndOutTab(state: WalletUiState, onOpenCategoryRecords: (Long?) -> 
     var addUp by remember { mutableIntStateOf(0) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WalletDashboardCard(title = if (left >= 0L) "Left over" else "Overspent", subtitle = state.activePeriodLabel) {
+        WalletDashboardCard(title = if (left >= 0L) tr("Left over", "Übrig") else tr("Overspent", "Zu viel ausgegeben"), subtitle = state.activePeriodLabel) {
             BigAmount(formatMoney(abs(left), state.primaryCurrency, state.privacyMode), if (left >= 0L) WalletIncomeGreen else WalletExpenseRed)
             if (income > 0L) {
-                Hint(if (left >= 0L) "You kept ${percent(left, income)} of your income." else "You spent ${percent(-left, income)} more than you earned.")
+                Hint(if (left >= 0L) tr("You kept ${percent(left, income)} of your income.", "Du hast ${percent(left, income)} deiner Einnahmen behalten.") else tr("You spent ${percent(-left, income)} more than you earned.", "Du hast ${percent(-left, income)} mehr ausgegeben als eingenommen."))
             }
             Spacer(Modifier.height(12.dp))
             InOutBars(state)
             if (state.dayBalances.size > 1) {
                 Spacer(Modifier.height(10.dp))
-                Hint("On average ${formatMoney(spent / state.dayBalances.size, state.primaryCurrency, state.privacyMode)} spent per day.")
+                Hint(tr("On average ${formatMoney(spent / state.dayBalances.size, state.primaryCurrency, state.privacyMode)} spent per day.", "Im Schnitt ${formatMoney(spent / state.dayBalances.size, state.primaryCurrency, state.privacyMode)} Ausgaben pro Tag."))
             }
         }
         PeriodComparisonCard(state)
         if (state.cashflow.size > 1) {
-            WalletDashboardCard(title = "Month by month") {
-                WalletSegmentedToggle(options = listOf("Each month", "Added up"), selectedIndex = addUp, onSelect = { addUp = it })
+            WalletDashboardCard(title = tr("Month by month", "Monat für Monat")) {
+                WalletSegmentedToggle(options = listOf(tr("Each month", "Pro Monat"), tr("Added up", "Aufsummiert")), selectedIndex = addUp, onSelect = { addUp = it })
                 Spacer(Modifier.height(12.dp))
                 CashFlowTrendChart(
                     periods = state.cashflow, cumulative = addUp == 1, privacyMode = state.privacyMode,
@@ -374,10 +377,10 @@ private fun InAndOutTab(state: WalletUiState, onOpenCategoryRecords: (Long?) -> 
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (addUp == 0) {
-                        LegendDot("In", WalletIncomeGreen)
-                        LegendDot("Out", WalletExpenseRed)
+                        LegendDot(tr("In", "Einnahmen"), WalletIncomeGreen)
+                        LegendDot(tr("Out", "Ausgaben"), WalletExpenseRed)
                     }
-                    LegendDot("Left over", MaterialTheme.colorScheme.onSurface)
+                    LegendDot(tr("Left over", "Übrig"), MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -390,9 +393,9 @@ private fun InAndOutTab(state: WalletUiState, onOpenCategoryRecords: (Long?) -> 
                 .sortedByDescending { it.second }
         }
         if (sources.isNotEmpty()) {
-            WalletDashboardCard(title = "Income sources") {
+            WalletDashboardCard(title = tr("Income sources", "Woher dein Geld kommt")) {
                 sources.forEach { (category: Category?, cents) ->
-                    val name = category?.editName ?: "Uncategorized"
+                    val name = category?.label ?: tr("Uncategorized", "Ohne Kategorie")
                     AmountRow(
                         name = name,
                         detail = percent(cents, sources.sumOf { it.second }),
@@ -412,11 +415,11 @@ private fun InAndOutTab(state: WalletUiState, onOpenCategoryRecords: (Long?) -> 
 internal fun InOutBars(state: WalletUiState) {
     val max = maxOf(state.periodIncomeCents, state.periodExpenseCents, 1L)
     listOf(
-        Triple("In", state.periodIncomeCents, WalletIncomeGreen),
-        Triple("Out", state.periodExpenseCents, WalletExpenseRed),
+        Triple(tr("In", "Einnahmen"), state.periodIncomeCents, WalletIncomeGreen),
+        Triple(tr("Out", "Ausgaben"), state.periodExpenseCents, WalletExpenseRed),
     ).forEach { (label, cents, color) ->
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(36.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(if (isGerman) 80.dp else 36.dp), maxLines = 1)
             Box(
                 Modifier.weight(1f).height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
@@ -442,11 +445,11 @@ private fun NetWorthTab(state: WalletUiState) {
     val owed = counted.filter { it.balanceCents < 0L }.sortedBy { it.balanceCents }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        WalletDashboardCard(title = "Net worth", subtitle = state.activePeriodLabel) { NetWorthTrend(state, 176) }
+        WalletDashboardCard(title = tr("Net worth", "Vermögen"), subtitle = state.activePeriodLabel) { NetWorthTrend(state, 176) }
 
         if (owned.isNotEmpty()) {
             val total = owned.sumOf { it.balanceCents }
-            WalletDashboardCard(title = "What you own", trailing = { CardTotal(total, state) }) {
+            WalletDashboardCard(title = tr("What you own", "Was du hast"), trailing = { CardTotal(total, state) }) {
                 val groups = owned.groupBy { groupName(it.kind) }.entries.sortedByDescending { g -> g.value.sumOf { it.balanceCents } }
                 ShareBar(groups.map { groupColor(it.key) to it.value.sumOf { a -> a.balanceCents } })
                 groups.forEach { (group, accounts) ->
@@ -464,14 +467,14 @@ private fun NetWorthTab(state: WalletUiState) {
             }
         }
         if (owed.isNotEmpty()) {
-            WalletDashboardCard(title = "What you owe", trailing = { CardTotal(owed.sumOf { it.balanceCents }, state) }) {
+            WalletDashboardCard(title = tr("What you owe", "Was du schuldest"), trailing = { CardTotal(owed.sumOf { it.balanceCents }, state) }) {
                 owed.forEach { AccountAmountRow(it, state) }
             }
         }
         val byCurrency = counted.groupBy { it.currency.ifBlank { state.primaryCurrency } }
             .mapValues { (_, accounts) -> accounts.sumOf { it.balanceCents } }
         if (byCurrency.size > 1) {
-            WalletDashboardCard(title = "By currency") {
+            WalletDashboardCard(title = tr("By currency", "Nach Währung")) {
                 val colors = listOf(WalletEmerald, WalletTransferBlue, WalletAmber, Color(0xFF7E57C2), Color(0xFF00ACC1))
                 byCurrency.entries.sortedByDescending { it.key == state.primaryCurrency }.forEachIndexed { idx, (currency, cents) ->
                     AmountRow(currency, "", formatMoney(cents, currency, state.privacyMode), colors[idx % colors.size])
@@ -479,7 +482,7 @@ private fun NetWorthTab(state: WalletUiState) {
             }
         }
         val left = shown.size - counted.size
-        if (left > 0) Hint(if (left == 1) "1 account isn't counted in your total." else "$left accounts aren't counted in your total.")
+        if (left > 0) Hint(if (left == 1) tr("1 account isn't counted in your total.", "1 Konto zählt nicht zur Gesamtsumme.") else tr("$left accounts aren't counted in your total.", "$left Konten zählen nicht zur Gesamtsumme."))
     }
 }
 
@@ -492,7 +495,7 @@ internal fun NetWorthTrend(state: WalletUiState, chartHeight: Int) {
     if (days.size > 1) {
         val change = end - days.first().balanceCents
         Text(
-            text = "${formatMoney(change, state.primaryCurrency, state.privacyMode, showPlus = true)} in this period",
+            text = tr("${formatMoney(change, state.primaryCurrency, state.privacyMode, showPlus = true)} in this period", "${formatMoney(change, state.primaryCurrency, state.privacyMode, showPlus = true)} in diesem Zeitraum"),
             style = MaterialTheme.typography.bodyMedium,
             color = if (change >= 0L) WalletIncomeGreen else WalletExpenseRed,
         )
@@ -516,14 +519,14 @@ private fun AccountAmountRow(account: Account, state: WalletUiState) {
 }
 
 private fun groupName(kind: AccountKind) = when (kind) {
-    AccountKind.BROKERAGE, AccountKind.TIME_DEPOSIT -> "Invested"
-    AccountKind.SAVINGS, AccountKind.BUILDING_SAVINGS -> "Savings"
-    else -> "Everyday money"
+    AccountKind.BROKERAGE, AccountKind.TIME_DEPOSIT -> tr("Invested", "Angelegt")
+    AccountKind.SAVINGS, AccountKind.BUILDING_SAVINGS -> tr("Savings", "Erspartes")
+    else -> tr("Everyday money", "Konten und Bargeld")
 }
 
 private fun groupColor(group: String) = when (group) {
-    "Invested" -> WalletTransferBlue
-    "Savings" -> WalletEmerald
+    tr("Invested", "Angelegt") -> WalletTransferBlue
+    tr("Savings", "Erspartes") -> WalletEmerald
     else -> WalletAmber
 }
 
@@ -562,9 +565,9 @@ private fun ChangeSentence(change: Long, state: WalletUiState, moreIsGood: Boole
     val amount = formatMoney(abs(change), state.primaryCurrency, state.privacyMode)
     Text(
         text = when {
-            change == 0L -> "Same as the period before"
-            change > 0L -> "$amount more than the period before"
-            else -> "$amount less than the period before"
+            change == 0L -> tr("Same as the period before", "Genauso viel wie im Zeitraum davor")
+            change > 0L -> tr("$amount more than the period before", "$amount mehr als im Zeitraum davor")
+            else -> tr("$amount less than the period before", "$amount weniger als im Zeitraum davor")
         },
         style = MaterialTheme.typography.bodyMedium,
         color = when {

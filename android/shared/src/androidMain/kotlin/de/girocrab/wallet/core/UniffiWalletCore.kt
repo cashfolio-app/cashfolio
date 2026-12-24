@@ -16,6 +16,9 @@ class UniffiWalletCore : WalletCore {
     override fun fintsBuiltinProductIdAvailable(): Boolean =
         coreCall { uniffi.girocrab_core.fintsBuiltinProductIdAvailable() }
 
+    override fun setLanguage(code: String) =
+        coreCall { uniffi.girocrab_core.setLanguage(code) }
+
 }
 
 private class UniffiVault(private val inner: uniffi.girocrab_core.Vault) : Vault {

@@ -17,6 +17,7 @@ import de.girocrab.wallet.platform.plusMonths
 import de.girocrab.wallet.platform.plusWeeks
 import de.girocrab.wallet.platform.shortName
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -118,13 +119,13 @@ object BudgetAnalytics {
     ): String {
         if (period == BudgetPeriod.YEARLY) {
             return if (periodOffset == 0 && today < end) {
-                "${start.format(shortDateFmt)} – Today"
+                tr("${start.format(shortDateFmt)} – Today", "${start.format(shortDateFmt)} – heute")
             } else {
                 "${start.year}"
             }
         }
         if (periodOffset == 0 && !today.isBefore(start) && today.isBefore(end)) {
-            return "${start.format(shortDateFmt)} – Today"
+            return tr("${start.format(shortDateFmt)} – Today", "${start.format(shortDateFmt)} – heute")
         }
         return when {
             start.year != end.year -> "${start.format(shortDateYearFmt)} – ${end.format(shortDateYearFmt)}"
@@ -390,7 +391,7 @@ object BudgetAnalytics {
             val sum = list.sumOf { it.amountCents }
             CategorySpending(
                 categoryId = catId,
-                name = cat?.editName?.ifBlank { cat.name } ?: first.categoryName.ifBlank { "Uncategorized" },
+                name = cat?.label ?: categoryLabel(first.categoryName).ifBlank { tr("Uncategorized", "Ohne Kategorie") },
                 colorHex = cat?.colorHex?.ifBlank { first.categoryColorHex } ?: first.categoryColorHex.ifBlank { "#78909C" },
                 symbol = cat?.sfSymbol?.ifBlank { first.categorySymbol } ?: first.categorySymbol,
                 amountCents = sum,
@@ -409,7 +410,7 @@ object BudgetAnalytics {
                     val sum = list.sumOf { it.amountCents }
                     CategorySpending(
                         categoryId = subId,
-                        name = cat?.editName?.ifBlank { cat.name } ?: first.categoryName.ifBlank { "Uncategorized" },
+                        name = cat?.label ?: categoryLabel(first.categoryName).ifBlank { tr("Uncategorized", "Ohne Kategorie") },
                         colorHex = cat?.colorHex?.ifBlank { first.categoryColorHex } ?: first.categoryColorHex.ifBlank { "#78909C" },
                         symbol = cat?.sfSymbol?.ifBlank { first.categorySymbol } ?: first.categorySymbol,
                         amountCents = sum,
@@ -426,7 +427,7 @@ object BudgetAnalytics {
             val tags = exp.booking.tags
             if (tags.isEmpty()) {
                 val cur = labelAmounts[null]
-                labelAmounts[null] = Triple("No label", "#90A4AE", (cur?.third ?: 0L) + exp.amountCents)
+                labelAmounts[null] = Triple(tr("No label", "Ohne Label"), "#90A4AE", (cur?.third ?: 0L) + exp.amountCents)
             } else {
                 for (t in tags) {
                     val cur = labelAmounts[t.id]

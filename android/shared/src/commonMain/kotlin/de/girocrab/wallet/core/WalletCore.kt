@@ -8,6 +8,7 @@ interface WalletCore {
     fun searchBanks(query: String, livePsd2: List<Psd2Bank>, perGroupLimit: UInt): List<BankSearchResult>
     fun fintsPresets(): List<FinTsPreset>
     fun fintsBuiltinProductIdAvailable(): Boolean
+    fun setLanguage(code: String)
 }
 
 interface Vault : AutoCloseable {

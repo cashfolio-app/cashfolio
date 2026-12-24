@@ -84,7 +84,7 @@ actual fun rememberFileSaver(onResult: (Result<Unit>?) -> Unit): FileSaver {
         FileSaver { name, bytes ->
             val temp = NSURL.fileURLWithPath(NSTemporaryDirectory().trimEnd('/') + "/" + name)
             if (!bytes.toNSData().writeToURL(temp, atomically = true)) {
-                result(Result.failure(IllegalStateException("Could not prepare the file")))
+                result(Result.failure(IllegalStateException(tr("Could not prepare the file", "Datei konnte nicht vorbereitet werden"))))
             } else {
                 val delegate = PickerDelegate { url ->
                     holder.delegate = null

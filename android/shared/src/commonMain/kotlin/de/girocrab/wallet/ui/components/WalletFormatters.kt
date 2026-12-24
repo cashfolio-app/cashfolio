@@ -30,9 +30,10 @@ import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.AccountKind
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.format
-import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.formatNumber
 import de.girocrab.wallet.platform.minusDays
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import kotlin.math.abs
 import kotlinx.datetime.LocalDate
 
@@ -51,8 +52,8 @@ fun formatShortDate(isoDate: String): String {
     val date = runCatching { LocalDate.parse(isoDate.take(10)) }.getOrNull() ?: return isoDate
     val today = today()
     return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
+        today -> tr("Today", "Heute")
+        today.minusDays(1) -> tr("Yesterday", "Gestern")
         else -> date.format(DatePattern("EEE, d MMM"))
     }
 }
@@ -60,7 +61,7 @@ fun formatShortDate(isoDate: String): String {
 /** For days that may be years ago, such as trades. */
 fun formatDateWithYear(isoDate: String): String {
     val date = runCatching { LocalDate.parse(isoDate.take(10)) }.getOrNull() ?: return isoDate
-    return if (date == today()) "Today" else date.format(DatePattern("d MMM yyyy"))
+    return if (date == today()) tr("Today", "Heute") else date.format(DatePattern("d MMM yyyy"))
 }
 
 fun parseHexColor(hex: String?, fallback: Color = Color(0xFF00B87C)): Color {
@@ -112,16 +113,16 @@ fun accountKindIcon(kind: AccountKind): ImageVector = when (kind) {
 }
 
 fun accountKindLabel(kind: AccountKind): String = when (kind) {
-    AccountKind.CHECKING -> "Bank account"
-    AccountKind.SAVINGS -> "Savings"
-    AccountKind.TIME_DEPOSIT -> "Investments"
-    AccountKind.BUILDING_SAVINGS -> "Building savings"
-    AccountKind.CREDIT_CARD -> "Credit card"
-    AccountKind.PAYMENT_SERVICE -> "Payment service"
-    AccountKind.BROKERAGE -> "Investments"
-    AccountKind.CASH -> "Cash"
-    AccountKind.LOAN -> "Loan"
-    AccountKind.ORDER -> "Orders"
+    AccountKind.CHECKING -> tr("Bank account", "Girokonto")
+    AccountKind.SAVINGS -> tr("Savings", "Sparkonto")
+    AccountKind.TIME_DEPOSIT -> tr("Investments", "Depot")
+    AccountKind.BUILDING_SAVINGS -> tr("Building savings", "Bausparvertrag")
+    AccountKind.CREDIT_CARD -> tr("Credit card", "Kreditkarte")
+    AccountKind.PAYMENT_SERVICE -> tr("Payment service", "Zahlungsdienst")
+    AccountKind.BROKERAGE -> tr("Investments", "Depot")
+    AccountKind.CASH -> tr("Cash", "Bargeld")
+    AccountKind.LOAN -> tr("Loan", "Kredit")
+    AccountKind.ORDER -> tr("Orders", "Bestellungen")
 }
 
 /**
@@ -161,8 +162,8 @@ fun formatCompactAmount(cents: Long, privacyMode: Boolean): String {
     val eur = abs(cents) / 100.0
     val sign = if (cents < 0) "-" else ""
     return when {
-        eur >= 1_000_000 -> "${sign}${formatDecimal(eur / 1_000_000, 1) + "M"}"
-        eur >= 1_000 -> "${sign}${formatDecimal(eur / 1_000, 1) + "k"}"
+        eur >= 1_000_000 -> "${sign}${formatNumber(eur / 1_000_000, 1) + "M"}"
+        eur >= 1_000 -> "${sign}${formatNumber(eur / 1_000, 1) + "k"}"
         else -> "${sign}${eur.toInt()}"
     }
 }

@@ -61,6 +61,7 @@ import de.girocrab.wallet.model.previous
 import de.girocrab.wallet.platform.AppPlatform
 import de.girocrab.wallet.platform.LocalWalletCore
 import de.girocrab.wallet.platform.SystemBackHandler
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.ui.components.IosTabBar
 import de.girocrab.wallet.ui.components.LocalIosStyle
 import de.girocrab.wallet.ui.components.TabItem
@@ -139,6 +140,8 @@ fun WalletApp(platform: AppPlatform, host: AppHost, callbackUrls: CallbackUrls) 
             val state by vm.uiState.collectAsStateWithLifecycle()
             val callbackUrl by callbackUrls.url.collectAsStateWithLifecycle()
 
+            LaunchedEffect(Unit) { vm.useCurrentLanguage() }
+
             LaunchedEffect(callbackUrl) {
                 val url = callbackUrl ?: return@LaunchedEffect
                 vm.handleOAuthCallback(url)
@@ -183,19 +186,19 @@ private fun BiometricLockOverlay(onUnlockRequest: () -> Unit, onLeave: () -> Uni
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "CashFolio Locked",
+                text = tr("CashFolio Locked", "CashFolio ist gesperrt"),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Your financial data is encrypted locally on this device.",
+                text = tr("Your financial data is encrypted locally on this device.", "Deine Finanzdaten liegen verschlüsselt auf diesem Gerät."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(24.dp))
             Button(onClick = onUnlockRequest) {
-                Text("Unlock")
+                Text(tr("Unlock", "Entsperren"))
             }
         }
     }
@@ -256,9 +259,9 @@ private fun WalletAppShell(
                     Text(
                         text = when (state.selectedTab) {
                             WalletTab.HOME -> "CashFolio"
-                            WalletTab.RECORDS -> "Records"
-                            WalletTab.PLANNING -> "Planning"
-                            WalletTab.STATS -> "Statistics"
+                            WalletTab.RECORDS -> tr("Records", "Buchungen")
+                            WalletTab.PLANNING -> tr("Planning", "Planung")
+                            WalletTab.STATS -> tr("Statistics", "Statistik")
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -268,7 +271,7 @@ private fun WalletAppShell(
                         IconButton(onClick = { showBankSync = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Sync,
-                                contentDescription = "Bank Sync",
+                                contentDescription = tr("Bank Sync", "Konten abrufen"),
                                 tint = WalletEmerald,
                             )
                         }
@@ -276,14 +279,14 @@ private fun WalletAppShell(
                     IconButton(onClick = { vm.togglePrivacyMode() }) {
                         Icon(
                             imageVector = if (state.privacyMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = "Toggle privacy mode",
+                            contentDescription = tr("Toggle privacy mode", "Beträge ein- oder ausblenden"),
                             tint = if (state.privacyMode) WalletEmerald else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     IconButton(onClick = { showPrivacySettings = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = tr("Settings", "Einstellungen"),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -297,7 +300,7 @@ private fun WalletAppShell(
                 contentColor = Color.White,
                 shape = CircleShape,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add Record", modifier = Modifier.size(28.dp))
+                Icon(Icons.Rounded.Add, contentDescription = tr("Add Record", "Neue Buchung"), modifier = Modifier.size(28.dp))
             }
         },
         bottomBar = {
@@ -357,12 +360,12 @@ private fun WalletAppShell(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("Vault Error", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(tr("Vault Error", "Deine Daten konnten nicht geöffnet werden"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Text(state.error ?: "", style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = vm::retryOpen) {
-                            Text("Retry")
+                            Text(tr("Retry", "Erneut versuchen"))
                         }
                     }
                 }
@@ -586,8 +589,8 @@ private fun WalletAppShell(
         CategoryPickerDialog(
             categories = state.categories,
             selectedId = fresh.categoryId,
-            title = "Change Category",
-            topLevelOptionLabel = "Uncategorized",
+            title = tr("Change Category", "Kategorie ändern"),
+            topLevelOptionLabel = tr("Uncategorized", "Ohne Kategorie"),
             onDismiss = { quickCategoryBooking = null },
             onSelect = { catId ->
                 vm.updateBookingCategory(fresh.id, catId)
@@ -712,7 +715,7 @@ private fun WalletAppShell(
             onImportApi = vm::importFromBudgetBakersApi,
             onImportCsv = { bytes, fileName, onDone ->
                 vm.importFileIntoAccount(bytes, fileName, null, null) { summary ->
-                    if (!summary.startsWith("Import failed", ignoreCase = true)) {
+                    if (!summary.startsWith(tr("Import failed", "Import fehlgeschlagen"), ignoreCase = true)) {
                         vm.dismissOnboarding()
                     }
                     onDone(summary)

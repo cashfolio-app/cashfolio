@@ -40,6 +40,8 @@ import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.daysBetween
 import de.girocrab.wallet.platform.format
 import de.girocrab.wallet.platform.formatDecimal
+import de.girocrab.wallet.platform.formatShares
+import de.girocrab.wallet.platform.isGerman
 import de.girocrab.wallet.platform.isAfter
 import de.girocrab.wallet.platform.isBefore
 import de.girocrab.wallet.platform.minusDays
@@ -53,6 +55,7 @@ import de.girocrab.wallet.platform.plusDays
 import de.girocrab.wallet.platform.plusMonths
 import de.girocrab.wallet.platform.plusWeeks
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.withDayOfMonth
 import de.girocrab.wallet.security.WalletVaultManager
 import de.girocrab.wallet.sync.BankSyncState
@@ -125,6 +128,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 )
             }
             try {
+                tellCoreTheLanguage()
                 vaultMutex.withLock {
                     val opened = vaultManager.openVault(mode)
                     vault = opened
@@ -137,7 +141,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = "Could not open encrypted vault: ${e.message ?: e::class.simpleName}",
+                        error = tr("Could not open encrypted vault: ${e.message ?: e::class.simpleName}", "Die verschlüsselten Daten konnten nicht geöffnet werden: ${e.message ?: e::class.simpleName}"),
                     )
                 }
             }
@@ -146,6 +150,21 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
 
     fun retryOpen() {
         openAndLoad(_uiState.value.vaultMode)
+    }
+
+    private var shownInGerman = isGerman
+
+    /** Messages of the Rust core, such as errors of a bank, come in the same language as the app. */
+    private fun tellCoreTheLanguage() {
+        runCatching { platform.core.setLanguage(if (isGerman) "de" else "en") }
+    }
+
+    /** Rebuilds the loaded texts if the phone's language was changed while the app was open. */
+    fun useCurrentLanguage() {
+        if (shownInGerman == isGerman) return
+        shownInGerman = isGerman
+        tellCoreTheLanguage()
+        viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
     }
 
     fun resetDemoVault() {
@@ -160,7 +179,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     it.copy(
                         vaultMode = WalletVaultManager.VaultMode.DEMO,
                         selectedAccountIds = emptySet(),
-                        snackbarMessage = "Demo vault reset",
+                        snackbarMessage = tr("Demo vault reset", "Beispieldaten zurückgesetzt"),
                     )
                 }
                 refreshLocked()
@@ -395,12 +414,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         filterIncludeTagIds = includeTagIds,
                         filterExcludeTagIds = excludeTagIds,
                         activeFilterTemplateId = targetId,
-                        snackbarMessage = if (isUpdate) "Updated filter template \"$cleanName\"" else "Saved filter template \"$cleanName\"",
+                        snackbarMessage = if (isUpdate) tr("Updated filter template \"$cleanName\"", "Filter „$cleanName“ geändert") else tr("Saved filter template \"$cleanName\"", "Filter „$cleanName“ gespeichert"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not save template: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not save template: ${e.message}", "Filter konnte nicht gespeichert werden: ${e.message}")) }
             }
         }
     }
@@ -438,10 +457,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         ),
                     )
                 }
-                _uiState.update { it.copy(snackbarMessage = "Budget \"$cleanName\" saved") }
+                _uiState.update { it.copy(snackbarMessage = tr("Budget \"$cleanName\" saved", "Budget „$cleanName“ gespeichert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not save budget: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not save budget: ${e.message}", "Budget konnte nicht gespeichert werden: ${e.message}")) }
             }
         }
     }
@@ -452,10 +471,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.deleteWalletBudget(budgetId)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Budget deleted") }
+                _uiState.update { it.copy(snackbarMessage = tr("Budget deleted", "Budget gelöscht")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not delete budget: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not delete budget: ${e.message}", "Budget konnte nicht gelöscht werden: ${e.message}")) }
             }
         }
     }
@@ -544,12 +563,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update { state ->
                     state.copy(
                         activeFilterTemplateId = if (state.activeFilterTemplateId == templateId) null else state.activeFilterTemplateId,
-                        snackbarMessage = "Filter template deleted",
+                        snackbarMessage = tr("Filter template deleted", "Filter gelöscht"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not delete template: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not delete template: ${e.message}", "Filter konnte nicht gelöscht werden: ${e.message}")) }
             }
         }
     }
@@ -666,7 +685,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             val toIsManual = targetId in manualIds
                             if (!fromIsManual && !toIsManual) {
                                 _uiState.update {
-                                    it.copy(snackbarMessage = "Both accounts are bank-synced; open a bank record to mirror it as a transfer")
+                                    it.copy(snackbarMessage = tr("Both accounts are bank-synced; open a bank record to mirror it as a transfer", "Beide Konten sind mit der Bank verbunden. Öffne die Buchung und markiere sie als Umbuchung."))
                                 }
                                 return@withLock
                             }
@@ -718,10 +737,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         }
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "${type.label} saved") }
+                _uiState.update { it.copy(snackbarMessage = tr("${type.label} saved", "${type.label} gespeichert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Failed to save: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Failed to save: ${e.message}", "Speichern fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -741,10 +760,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         v.setAccountOpeningBalance(accountId, newOpening, acc.openingBalanceDate)
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "Available cash updated") }
+                _uiState.update { it.copy(snackbarMessage = tr("Available cash updated", "Guthaben geändert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -845,12 +864,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isRefreshingPrices = false,
-                        snackbarMessage = if (quote != null) "Bought ${pos.symbol} with live price" else "Added ${pos.symbol} (quote unavailable)",
+                        snackbarMessage = if (quote != null) tr("Bought ${pos.symbol} with live price", "${pos.symbol} hinzugefügt, mit aktuellem Kurs") else tr("Added ${pos.symbol} (quote unavailable)", "${pos.symbol} hinzugefügt (kein Kurs verfügbar)"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -933,10 +952,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     saveTrades(v, trades)
                     savePositions(v, recomputed)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Trade & linked transaction updated") }
+                _uiState.update { it.copy(snackbarMessage = tr("Trade & linked transaction updated", "Order und Buchung geändert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -961,10 +980,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     saveTrades(v, trades)
                     savePositions(v, recomputed)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Trade & linked transaction deleted") }
+                _uiState.update { it.copy(snackbarMessage = tr("Trade & linked transaction deleted", "Order und Buchung gelöscht")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -979,10 +998,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     savePositions(v, updated)
                     syncInvestmentAccountBalance(v, accountId, updated)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Position removed") }
+                _uiState.update { it.copy(snackbarMessage = tr("Position removed", "Anlage entfernt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -1064,9 +1083,9 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         ),
                     )
                     summaryMsg = if (isBuy) {
-                        "Bought ${formatDecimal(effectiveShares, 4).trimEnd('0').trimEnd('.')} ${old.symbol}"
+                        tr("Bought ${formatDecimal(effectiveShares, 4).trimEnd('0').trimEnd('.')} ${old.symbol}", "${formatShares(effectiveShares)} × ${old.symbol} gekauft")
                     } else {
-                        "Sold ${formatDecimal(effectiveShares, 4).trimEnd('0').trimEnd('.')} ${old.symbol}"
+                        tr("Sold ${formatDecimal(effectiveShares, 4).trimEnd('0').trimEnd('.')} ${old.symbol}", "${formatShares(effectiveShares)} × ${old.symbol} verkauft")
                     }
 
                     val recomputed = PortfolioTracker.recomputePositionsFromTrades(
@@ -1080,7 +1099,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update { it.copy(snackbarMessage = summaryMsg) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Trade failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Trade failed: ${e.message}", "Order fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1098,7 +1117,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 if (trades.isEmpty()) {
                     _uiState.update { it.copy(isRefreshingPrices = false) }
                     kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        onDone("No valid trades found in CSV. Expected columns: date, type, isin/symbol, shares, price_eur")
+                        onDone(tr("No valid trades found in CSV. Expected columns: date, type, isin/symbol, shares, price_eur", "Keine gültigen Orders in der Datei. Nötige Spalten: date, type, isin/symbol, shares, price_eur"))
                     }
                     return@launch
                 }
@@ -1227,14 +1246,15 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     savePositions(v, recomputed)
                 }
 
-                val summary = "Imported $buyCount buy${if (buyCount == 1) "" else "s"}" +
-                    if (sellCount > 0) " & $sellCount sell${if (sellCount == 1) "" else "s"}" else ""
+                val summary = tr("Imported $buyCount buy${if (buyCount == 1) "" else "s"}", "$buyCount ${if (buyCount == 1) "Kauf" else "Käufe"}") +
+                    (if (sellCount > 0) tr(" & $sellCount sell${if (sellCount == 1) "" else "s"}", " und $sellCount ${if (sellCount == 1) "Verkauf" else "Verkäufe"}") else "") +
+                    tr("", " importiert")
                 _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = summary) }
                 refreshLocked()
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(summary) }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = "CSV import failed: ${e.message}") }
-                kotlinx.coroutines.withContext(Dispatchers.Main) { onDone("CSV import failed: ${e.message}") }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("CSV import failed: ${e.message}", "CSV-Import fehlgeschlagen: ${e.message}")) }
+                kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(tr("CSV import failed: ${e.message}", "CSV-Import fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1266,7 +1286,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
             }
             if (quotes.isEmpty() && histBySym.isEmpty()) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = "Could not fetch live prices") }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("Could not fetch live prices", "Aktuelle Kurse konnten nicht geladen werden")) }
                 return@launch
             }
             try {
@@ -1300,12 +1320,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isRefreshingPrices = false,
-                        snackbarMessage = "Updated ${quotes.size} live quote${if (quotes.size == 1) "" else "s"} & history",
+                        snackbarMessage = tr("Updated ${quotes.size} live quote${if (quotes.size == 1) "" else "s"} & history", "${quotes.size} ${if (quotes.size == 1) "Kurs" else "Kurse"} aktualisiert"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = "Refresh error: ${e.message}") }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("Refresh error: ${e.message}", "Aktualisieren fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1400,10 +1420,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     vault?.createOfflineAccount(name.trim(), kind, currency.uppercase(), openingCents)
                 }
                 dismissOnboarding()
-                _uiState.update { it.copy(snackbarMessage = "Account \"$name\" created") }
+                _uiState.update { it.copy(snackbarMessage = tr("Account \"$name\" created", "Konto „$name“ angelegt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -1449,10 +1469,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         runCatching { v.correctOfflineBalance(accountId, targetBalanceCents) }
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "Account updated") }
+                _uiState.update { it.copy(snackbarMessage = tr("Account updated", "Konto geändert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not update account: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not update account: ${e.message}", "Konto konnte nicht geändert werden: ${e.message}")) }
             }
         }
     }
@@ -1466,12 +1486,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         selectedAccountIds = it.selectedAccountIds - accountId,
-                        snackbarMessage = "Account closed & archived",
+                        snackbarMessage = tr("Account closed & archived", "Konto geschlossen"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not archive account: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not archive account: ${e.message}", "Konto konnte nicht geschlossen werden: ${e.message}")) }
             }
         }
     }
@@ -1482,10 +1502,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.setAccountArchived(accountId, false)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Account reopened") }
+                _uiState.update { it.copy(snackbarMessage = tr("Account reopened", "Konto wieder geöffnet")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not reopen account: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not reopen account: ${e.message}", "Konto konnte nicht wieder geöffnet werden: ${e.message}")) }
             }
         }
     }
@@ -1513,7 +1533,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     runCatching { v.reorderAccountsInGroup(null, orderedIds) }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not reorder: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not reorder: ${e.message}", "Reihenfolge konnte nicht geändert werden: ${e.message}")) }
                 refreshLocked()
             }
         }
@@ -1528,12 +1548,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         selectedAccountIds = it.selectedAccountIds - accountId,
-                        snackbarMessage = "Account deleted",
+                        snackbarMessage = tr("Account deleted", "Konto gelöscht"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not delete account: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not delete account: ${e.message}", "Konto konnte nicht gelöscht werden: ${e.message}")) }
             }
         }
     }
@@ -1574,10 +1594,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.mergePossibleDuplicate(dup.bank.bookingId, dup.imported.bookingId, keepBank)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Duplicate merged") }
+                _uiState.update { it.copy(snackbarMessage = tr("Duplicate merged", "Duplikat zusammengeführt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Merge failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Merge failed: ${e.message}", "Zusammenführen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1588,10 +1608,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.dismissPossibleDuplicate(dup.bank.bookingId, dup.imported.bookingId)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Kept both records") }
+                _uiState.update { it.copy(snackbarMessage = tr("Kept both records", "Beide Buchungen behalten")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Dismiss failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Dismiss failed: ${e.message}", "Das hat nicht geklappt: ${e.message}")) }
             }
         }
     }
@@ -1611,10 +1631,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         }
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "Merged $merged duplicate${if (merged == 1) "" else "s"}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Merged $merged duplicate${if (merged == 1) "" else "s"}", "$merged ${if (merged == 1) "Duplikat" else "Duplikate"} zusammengeführt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Merge all failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Merge all failed: ${e.message}", "Zusammenführen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1669,8 +1689,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         runCatching { reconcileTransferPairs(v, force = true) }
                         runCatching { autoCategorizeUncategorizedLocked(v) }
                         runCatching { v.setSetting(KEY_ONBOARDING_DISMISSED, "1") }
-                        "Imported $totalImported records across ${multiByAccount.size} accounts" +
-                            if (totalDupes > 0) " ($totalDupes duplicates skipped)" else ""
+                        tr("Imported $totalImported records across ${multiByAccount.size} accounts", "$totalImported Buchungen in ${multiByAccount.size} Konten importiert") +
+                            if (totalDupes > 0) tr(" ($totalDupes duplicates skipped)", " ($totalDupes waren schon vorhanden)") else ""
                     } else {
                         val effectiveBytes = if (multiByAccount != null && targetAccountId != null) {
                             val targetName = v.listAccounts().firstOrNull { it.id == targetAccountId }?.name
@@ -1695,9 +1715,9 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             runCatching { v.renameAccount(imported.accountId, customAccountName.trim()) }
                         }
                         if (imported.accountCreated) {
-                            "Created account & imported ${imported.imported} records"
+                            tr("Created account & imported ${imported.imported} records", "Konto angelegt und ${imported.imported} Buchungen importiert")
                         } else {
-                            "Imported ${imported.imported} new (${imported.duplicates} duplicates skipped)"
+                            tr("Imported ${imported.imported} new (${imported.duplicates} duplicates skipped)", "${imported.imported} neue Buchungen importiert (${imported.duplicates} waren schon vorhanden)")
                         }
                     }
                 }
@@ -1705,7 +1725,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 refreshLocked()
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onComplete(summary) }
             } catch (e: Exception) {
-                val err = "Import failed: ${e.message ?: e::class.simpleName}"
+                val err = tr("Import failed: ${e.message ?: e::class.simpleName}", "Import fehlgeschlagen: ${e.message ?: e::class.simpleName}")
                 _uiState.update { it.copy(snackbarMessage = err) }
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onComplete(err) }
             }
@@ -1730,7 +1750,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     ) {
         val cleanToken = token.trim()
         if (cleanToken.isEmpty()) {
-            onDone(Result.failure(IllegalArgumentException("Please paste your Wallet API token.")))
+            onDone(Result.failure(IllegalArgumentException(tr("Please paste your Wallet API token.", "Füge zuerst deinen API-Token aus Wallet ein."))))
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1738,18 +1758,18 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onProgress(msg) }
             }
             try {
-                report("Fetching accounts from BudgetBakers…")
+                report(tr("Fetching accounts from BudgetBakers…", "Konten werden von BudgetBakers geladen …"))
                 val bbAccounts = BudgetBakersApiImporter.fetchAccounts(cleanToken)
                 if (bbAccounts.isEmpty()) {
-                    throw IllegalStateException("No accounts returned by BudgetBakers API.")
+                    throw IllegalStateException(tr("No accounts returned by BudgetBakers API.", "BudgetBakers hat keine Konten geliefert."))
                 }
-                report("Found ${bbAccounts.size} accounts — fetching records…")
+                report(tr("Found ${bbAccounts.size} accounts — fetching records…", "${bbAccounts.size} Konten gefunden, Buchungen werden geladen …"))
                 val allRecords = BudgetBakersApiImporter.fetchAllRecords(cleanToken) { fetched ->
                     viewModelScope.launch(Dispatchers.Main) {
-                        onProgress("Fetched $fetched records…")
+                        onProgress(tr("Fetched $fetched records…", "$fetched Buchungen geladen …"))
                     }
                 }
-                report("Fetching labels, categories & budgets…")
+                report(tr("Fetching labels, categories & budgets…", "Labels, Kategorien und Budgets werden geladen …"))
                 val bbLabels = runCatching { BudgetBakersApiImporter.fetchLabels(cleanToken) }.getOrDefault(emptyList())
                 val bbCategories = runCatching { BudgetBakersApiImporter.fetchCategories(cleanToken) }.getOrDefault(emptyList())
                 val bbBudgets = runCatching { BudgetBakersApiImporter.fetchBudgets(cleanToken) }.getOrDefault(emptyList())
@@ -1825,7 +1845,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     // 3. Create/match accounts & import records
                     val bbAccountIdToLocalId = mutableMapOf<String, Long>()
                     bbAccounts.forEachIndexed { idx, acc ->
-                        report("Importing ${acc.name} (${idx + 1}/${bbAccounts.size})…")
+                        report(tr("Importing ${acc.name} (${idx + 1}/${bbAccounts.size})…", "${acc.name} wird importiert (${idx + 1}/${bbAccounts.size}) …"))
                         val kind = if (acc.isInvestmentAccount) {
                             AccountKind.TIME_DEPOSIT
                         } else {
@@ -1890,7 +1910,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         }
                     }
 
-                    report("Reconciling categories & transfers…")
+                    report(tr("Reconciling categories & transfers…", "Kategorien und Umbuchungen werden zugeordnet …"))
                     runCatching { CsvImport.reconcileImportedCategories(v) }
                     runCatching { reconcileTransferPairs(v, force = true) }
                     runCatching { autoCategorizeUncategorizedLocked(v) }
@@ -1938,19 +1958,19 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 val dateSpan = allRecords.mapNotNull { it.recordDateIso.take(10).takeIf { d -> d.length == 10 } }
                     .let { ds -> if (ds.isNotEmpty()) " (${ds.min()} → ${ds.max()})" else "" }
                 val parts = mutableListOf(
-                    "${bbAccounts.size} account${if (bbAccounts.size == 1) "" else "s"}",
-                    "$importedRecords record${if (importedRecords == 1) "" else "s"}$dateSpan",
+                    tr("${bbAccounts.size} account${if (bbAccounts.size == 1) "" else "s"}", "${bbAccounts.size} ${if (bbAccounts.size == 1) "Konto" else "Konten"}"),
+                    tr("$importedRecords record${if (importedRecords == 1) "" else "s"}$dateSpan", "$importedRecords ${if (importedRecords == 1) "Buchung" else "Buchungen"}$dateSpan"),
                 )
-                if (importedLabels > 0) parts.add("$importedLabels label${if (importedLabels == 1) "" else "s"}")
-                if (importedBudgets > 0) parts.add("$importedBudgets budget${if (importedBudgets == 1) "" else "s"}")
+                if (importedLabels > 0) parts.add(tr("$importedLabels label${if (importedLabels == 1) "" else "s"}", "$importedLabels ${if (importedLabels == 1) "Label" else "Labels"}"))
+                if (importedBudgets > 0) parts.add(tr("$importedBudgets budget${if (importedBudgets == 1) "" else "s"}", "$importedBudgets ${if (importedBudgets == 1) "Budget" else "Budgets"}"))
                 val joined = if (parts.size <= 2) {
                     parts.joinToString(", ")
                 } else {
                     parts.dropLast(1).joinToString(", ") + " & " + parts.last()
                 }
                 val summary = buildString {
-                    append("Imported $joined")
-                    if (duplicateRecords > 0) append(" ($duplicateRecords duplicates skipped)")
+                    append(tr("Imported $joined", "Importiert: $joined"))
+                    if (duplicateRecords > 0) append(tr(" ($duplicateRecords duplicates skipped)", " ($duplicateRecords waren schon vorhanden)"))
                 }
                 _uiState.update { it.copy(onboardingDismissed = true, snackbarMessage = summary) }
                 refreshLocked()
@@ -1973,7 +1993,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -1984,10 +2004,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.updateTransactionNote(bookingId, note)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Note updated") }
+                _uiState.update { it.copy(snackbarMessage = tr("Note updated", "Notiz geändert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -2007,7 +2027,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not create label: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not create label: ${e.message}", "Label konnte nicht angelegt werden: ${e.message}")) }
             }
         }
     }
@@ -2204,10 +2224,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         v.setBookingTags(booking.id, newTagIds)
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "Record updated") }
+                _uiState.update { it.copy(snackbarMessage = tr("Record updated", "Buchung geändert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not update: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not update: ${e.message}", "Ändern fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2218,10 +2238,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.markBookingRecurring(bookingId, interval, emptyList())
                 }
-                _uiState.update { it.copy(snackbarMessage = "Marked as recurring (${interval.name.lowercase()})") }
+                _uiState.update { it.copy(snackbarMessage = tr("Marked as recurring (${interval.name.lowercase()})", "Als wiederkehrend markiert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not mark recurring: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not mark recurring: ${e.message}", "Das hat nicht geklappt: ${e.message}")) }
             }
         }
     }
@@ -2248,10 +2268,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     if (tagIds.isNotEmpty()) runCatching { v.setBookingTags(id, tagIds) }
                     adjustInvestCashIfApplicable(v, booking.accountId, booking.amountCents)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Record duplicated for today") }
+                _uiState.update { it.copy(snackbarMessage = tr("Record duplicated for today", "Buchung mit heutigem Datum dupliziert")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Duplicate failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Duplicate failed: ${e.message}", "Duplizieren fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2264,7 +2284,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -2284,7 +2304,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         if (absAmountCents <= 0L || newFromAccountId == newToAccountId) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                var message = "Transfer updated"
+                var message = tr("Transfer updated", "Umbuchung geändert")
                 vaultMutex.withLock {
                     val v = vault ?: return@withLock
                     val accounts = v.listAccounts()
@@ -2401,16 +2421,16 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         pairs.add(TransferPair(outId, newFromAccountId, inId, newToAccountId))
                     } else if (newFromAccountId != 0L && newToAccountId != 0L) {
                         val missing = if (outId == null) fromName else toName
-                        message = "Marked as transfer. No clear match found in $missing"
+                        message = tr("Marked as transfer. No clear match found in $missing", "Als Umbuchung markiert. Keine eindeutige Gegenbuchung in $missing gefunden")
                     } else {
-                        message = "Marked as transfer"
+                        message = tr("Marked as transfer", "Als Umbuchung markiert")
                     }
                     saveTransferPairs(v, pairs)
                 }
                 _uiState.update { it.copy(snackbarMessage = message) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not update transfer: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not update transfer: ${e.message}", "Umbuchung konnte nicht geändert werden: ${e.message}")) }
             }
         }
     }
@@ -2466,24 +2486,24 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
                 if (deletedCount == 0 && skippedTrades > 0) {
                     _uiState.update {
-                        it.copy(snackbarMessage = "Linked ETF trades must be deleted in Investments & ETFs")
+                        it.copy(snackbarMessage = tr("Linked ETF trades must be deleted in Investments & ETFs", "Diese Buchung gehört zu einer Order. Lösch sie bei deinen Anlagen."))
                     }
                     return@launch
                 }
                 val baseMsg = when {
-                    deletedPairedTransfers > 0 -> "Transfer deleted (both sides)"
-                    deletedCount == 1 -> "Record deleted"
-                    else -> "$deletedCount records deleted"
+                    deletedPairedTransfers > 0 -> tr("Transfer deleted (both sides)", "Umbuchung auf beiden Konten gelöscht")
+                    deletedCount == 1 -> tr("Record deleted", "Buchung gelöscht")
+                    else -> tr("$deletedCount records deleted", "$deletedCount Buchungen gelöscht")
                 }
                 val suffix = if (skippedTrades > 0) {
-                    " (skipped $skippedTrades linked ETF trade${if (skippedTrades == 1) "" else "s"} — delete in Investments & ETFs)"
+                    tr(" (skipped $skippedTrades linked ETF trade${if (skippedTrades == 1) "" else "s"} — delete in Investments & ETFs)", ". $skippedTrades ${if (skippedTrades == 1) "gehört" else "gehören"} zu Orders und ${if (skippedTrades == 1) "bleibt" else "bleiben"} erhalten")
                 } else {
                     ""
                 }
                 _uiState.update { it.copy(snackbarMessage = "$baseMsg$suffix") }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not delete: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not delete: ${e.message}", "Löschen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2774,12 +2794,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
                 _uiState.update {
                     it.copy(
-                        snackbarMessage = if (moved > 0) "Auto-fixed $moved imported record${if (moved == 1) "" else "s"}" else "All imported categories are already clean",
+                        snackbarMessage = if (moved > 0) tr("Auto-fixed $moved imported record${if (moved == 1) "" else "s"}", "$moved importierte ${if (moved == 1) "Buchung" else "Buchungen"} zugeordnet") else tr("All imported categories are already clean", "Alle importierten Kategorien sind schon aufgeräumt"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Auto-fix failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Auto-fix failed: ${e.message}", "Aufräumen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2831,11 +2851,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     }
                 }
                 _uiState.update {
-                    it.copy(snackbarMessage = "Merged into $targetName ($movedCount record${if (movedCount == 1) "" else "s"} moved)")
+                    it.copy(snackbarMessage = tr("Merged into $targetName ($movedCount record${if (movedCount == 1) "" else "s"} moved)", "Mit ${categoryLabel(targetName)} zusammengeführt ($movedCount ${if (movedCount == 1) "Buchung" else "Buchungen"} verschoben)"))
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Merge failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Merge failed: ${e.message}", "Zusammenführen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2857,10 +2877,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         parentColor?.ifBlank { cat.colorHex } ?: cat.colorHex,
                     )
                 }
-                _uiState.update { it.copy(snackbarMessage = "Category moved") }
+                _uiState.update { it.copy(snackbarMessage = tr("Category moved", "Kategorie verschoben")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Move failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Move failed: ${e.message}", "Verschieben fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2875,10 +2895,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     val cat = v.listCategories(null, null).firstOrNull { it.id == categoryId } ?: return@withLock
                     v.updateCategory(cat.id, trimmed, cat.parentId, cat.sfSymbol, cat.colorHex)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Category renamed to $trimmed") }
+                _uiState.update { it.copy(snackbarMessage = tr("Category renamed to $trimmed", "Kategorie in „$trimmed“ umbenannt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Rename failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Rename failed: ${e.message}", "Umbenennen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2889,10 +2909,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.deleteCategory(categoryId)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Category deleted") }
+                _uiState.update { it.copy(snackbarMessage = tr("Category deleted", "Kategorie gelöscht")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Delete failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Delete failed: ${e.message}", "Löschen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2904,11 +2924,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     vault?.setTagArchived(tagId, archived)
                 }
                 _uiState.update {
-                    it.copy(snackbarMessage = if (archived) "Label archived" else "Label restored")
+                    it.copy(snackbarMessage = if (archived) tr("Label archived", "Label archiviert") else tr("Label restored", "Label wiederhergestellt"))
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Tag update failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Tag update failed: ${e.message}", "Label konnte nicht geändert werden: ${e.message}")) }
             }
         }
     }
@@ -2921,10 +2941,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.renameTag(tagId, trimmed)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Label renamed") }
+                _uiState.update { it.copy(snackbarMessage = tr("Label renamed", "Label umbenannt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Rename failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Rename failed: ${e.message}", "Umbenennen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2935,10 +2955,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.deleteTag(tagId)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Label deleted") }
+                _uiState.update { it.copy(snackbarMessage = tr("Label deleted", "Label gelöscht")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Delete failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Delete failed: ${e.message}", "Löschen fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -2950,11 +2970,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     vault?.setCategoryBudget(categoryId, budgetCents)
                 }
                 _uiState.update {
-                    it.copy(snackbarMessage = if (budgetCents != null) "Budget updated" else "Budget removed")
+                    it.copy(snackbarMessage = if (budgetCents != null) tr("Budget updated", "Budget geändert") else tr("Budget removed", "Budget entfernt"))
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -2966,10 +2986,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.createCategory(name.trim(), null, symbol, colorHex)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Category \"$name\" added") }
+                _uiState.update { it.copy(snackbarMessage = tr("Category \"$name\" added", "Kategorie „$name“ angelegt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${e.message}", "Fehler: ${e.message}")) }
             }
         }
     }
@@ -2981,10 +3001,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.addBankConnection(connector, displayName.trim(), loginName.trim())
                 }
-                _uiState.update { it.copy(snackbarMessage = "Bank connection \"$displayName\" added") }
+                _uiState.update { it.copy(snackbarMessage = tr("Bank connection \"$displayName\" added", "Bankverbindung „$displayName“ hinzugefügt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Error: ${formatCoreError(e)}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Error: ${formatCoreError(e)}", "Fehler: ${formatCoreError(e)}")) }
             }
         }
     }
@@ -2992,7 +3012,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     fun saveFintsProductId(productId: String) {
         val clean = productId.trim()
         if (clean.isBlank()) {
-            _uiState.update { it.copy(snackbarMessage = "Enter a valid FinTS Product Registration ID") }
+            _uiState.update { it.copy(snackbarMessage = tr("Enter a valid FinTS Product Registration ID", "Gib eine gültige FinTS-Produkt-ID ein")) }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -3005,11 +3025,11 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         hasOwnFintsProductId = true,
-                        snackbarMessage = "FinTS Product ID saved to vault",
+                        snackbarMessage = tr("FinTS Product ID saved to vault", "FinTS-Produkt-ID gespeichert"),
                     )
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not save FinTS Product ID: ${formatCoreError(e)}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not save FinTS Product ID: ${formatCoreError(e)}", "FinTS-Produkt-ID konnte nicht gespeichert werden: ${formatCoreError(e)}")) }
             }
         }
     }
@@ -3055,10 +3075,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         v.setConnectionPin(connId, pin.trim())
                     }
                 }
-                _uiState.update { it.copy(snackbarMessage = "FinTS bank \"$cleanName\" added") }
+                _uiState.update { it.copy(snackbarMessage = tr("FinTS bank \"$cleanName\" added", "„$cleanName“ hinzugefügt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not add FinTS bank: ${formatCoreError(e)}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not add FinTS bank: ${formatCoreError(e)}", "Bank konnte nicht hinzugefügt werden: ${formatCoreError(e)}")) }
             }
         }
     }
@@ -3073,10 +3093,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 vaultMutex.withLock {
                     vault?.deleteBankConnection(connectionId)
                 }
-                _uiState.update { it.copy(snackbarMessage = "Bank connection removed") }
+                _uiState.update { it.copy(snackbarMessage = tr("Bank connection removed", "Bankverbindung entfernt")) }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Could not delete connection: ${formatCoreError(e)}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Could not delete connection: ${formatCoreError(e)}", "Bankverbindung konnte nicht entfernt werden: ${formatCoreError(e)}")) }
             }
         }
     }
@@ -3098,7 +3118,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         }
         if (connections.isEmpty()) {
             if (!hasTrackedEtfs) {
-                _uiState.update { it.copy(snackbarMessage = "No active bank connections or ETFs to sync") }
+                _uiState.update { it.copy(snackbarMessage = tr("No active bank connections or ETFs to sync", "Du hast noch keine Bank und keine ETFs, die abgerufen werden können")) }
             }
             return
         }
@@ -3120,14 +3140,14 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     bankSyncState = BankSyncState.Running(
                         connectionId = connectionId,
                         bankName = bankName,
-                        statusMessage = "Connecting to $bankName…",
+                        statusMessage = tr("Connecting to $bankName…", "Verbindung zu $bankName …"),
                     ),
                 )
             }
 
             try {
                 val session = vaultMutex.withLock {
-                    val v = vault ?: throw IllegalStateException("Vault is not open")
+                    val v = vault ?: throw IllegalStateException(tr("Vault is not open", "Deine Daten sind noch gesperrt"))
                     if (savePin && !pin.isNullOrBlank()) {
                         v.setConnectionPin(connectionId, pin.trim())
                     }
@@ -3149,7 +3169,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             bankSyncState = BankSyncState.PinRequired(
                                 connectionId = connectionId,
                                 bankName = bankName,
-                                promptMessage = "Enter your online banking PIN for $bankName",
+                                promptMessage = tr("Enter your online banking PIN for $bankName", "Gib die PIN für dein Online-Banking bei $bankName ein"),
                             ),
                         )
                     }
@@ -3185,7 +3205,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     bankSyncState = BankSyncState.Running(
                         connectionId = connectionId,
                         bankName = bankName,
-                        statusMessage = "Verifying authorization…",
+                        statusMessage = tr("Verifying authorization…", "Freigabe wird geprüft …"),
                     ),
                 )
             }
@@ -3225,7 +3245,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     it.copy(
                         bankSyncState = current.copy(
                             isPolling = true,
-                            statusMessage = "Checking approval with bank…",
+                            statusMessage = tr("Checking approval with bank…", "Freigabe wird bei der Bank geprüft …"),
                         ),
                     )
                 }
@@ -3266,7 +3286,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     bankSyncState = BankSyncState.Running(
                         connectionId = connectionId,
                         bankName = bankName,
-                        statusMessage = "Skipping step and finishing sync…",
+                        statusMessage = tr("Skipping step and finishing sync…", "Schritt wird übersprungen, Abruf wird beendet …"),
                     ),
                 )
             }
@@ -3352,7 +3372,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             challenge = challenge,
                             isFetching = fetching,
                             isPolling = false,
-                            statusMessage = "Waiting for approval in your banking app…",
+                            statusMessage = tr("Waiting for approval in your banking app…", "Warte auf die Freigabe in deiner Banking-App …"),
                         ),
                     )
                 }
@@ -3382,7 +3402,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         it.copy(
                             bankSyncState = BankSyncState.Completed(
                                 connectionId = connectionId,
-                                bankName = if (totalCount > 1) "$totalCount banks" else bankName,
+                                bankName = if (totalCount > 1) tr("$totalCount banks", "$totalCount Banken") else bankName,
                                 summary = finalSummary,
                                 syncedConnections = totalCount,
                             ),
@@ -3487,7 +3507,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             hasPrivateKey = state.psd2State.hasPrivateKey || privateKeyPem.isNotBlank(),
                             error = null,
                         ),
-                        snackbarMessage = "Enable Banking credentials saved in vault",
+                        snackbarMessage = tr("Enable Banking credentials saved in vault", "Zugangsdaten für Enable Banking gespeichert"),
                     )
                 }
             } catch (e: Exception) {
@@ -3513,7 +3533,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 )
             }
             try {
-                val v = vaultMutex.withLock { vault } ?: throw IllegalStateException("Vault is not open")
+                val v = vaultMutex.withLock { vault } ?: throw IllegalStateException(tr("Vault is not open", "Deine Daten sind noch gesperrt"))
                 val banks = v.listEnableBankingAspsps(code)
                 _uiState.update { state ->
                     state.copy(
@@ -3521,7 +3541,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             country = code,
                             isLoadingBanks = false,
                             banks = banks,
-                            error = if (banks.isEmpty()) "No PSD2 banks returned for $code" else null,
+                            error = if (banks.isEmpty()) tr("No PSD2 banks returned for $code", "Keine PSD2-Banken für $code gefunden") else null,
                         ),
                     )
                 }
@@ -3565,7 +3585,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 )
             }
             try {
-                val v = vaultMutex.withLock { vault } ?: throw IllegalStateException("Vault is not open")
+                val v = vaultMutex.withLock { vault } ?: throw IllegalStateException(tr("Vault is not open", "Deine Daten sind noch gesperrt"))
                 val inlineAppId = applicationId?.trim()?.takeIf { it.isNotBlank() }
                 val inlinePem = privateKeyPem?.trim()?.takeIf { it.isNotBlank() }
                 // girocrab-core requires either BOTH inline credentials or (null, null) to use vault-saved credentials.
@@ -3628,7 +3648,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             }
             try {
                 enrollment.finish(trimmed)
-                val bankName = _uiState.value.psd2State.enrollmentBankName ?: "PSD2 Bank"
+                val bankName = _uiState.value.psd2State.enrollmentBankName ?: tr("PSD2 Bank", "PSD2-Bank")
                 closeActivePsd2Enrollment()
                 _uiState.update { state ->
                     state.copy(
@@ -3639,7 +3659,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                             enrollmentRedirectUrl = null,
                             error = null,
                         ),
-                        snackbarMessage = "Connected \"$bankName\" via PSD2",
+                        snackbarMessage = tr("Connected \"$bankName\" via PSD2", "„$bankName“ über PSD2 verbunden"),
                     )
                 }
                 refreshLocked()
@@ -3687,7 +3707,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
 
     fun exportEncryptedBackup(password: String, onBytesReady: ((ByteArray) -> Unit)? = null) {
         if (password.length < 6) {
-            _uiState.update { it.copy(snackbarMessage = "Password must be at least 6 characters") }
+            _uiState.update { it.copy(snackbarMessage = tr("Password must be at least 6 characters", "Das Passwort braucht mindestens 6 Zeichen")) }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -3705,13 +3725,13 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     } else {
                         val name = "cashfolio-backup-${today()}.sqlite"
                         files.saveBackup(name, temp)
-                        _uiState.update { it.copy(snackbarMessage = "Encrypted backup saved to $name") }
+                        _uiState.update { it.copy(snackbarMessage = tr("Encrypted backup saved to $name", "Verschlüsseltes Backup gespeichert: $name")) }
                     }
                 } finally {
                     runCatching { files.deleteAt(temp) }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(snackbarMessage = "Backup failed: ${e.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Backup failed: ${e.message}", "Backup fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -3734,10 +3754,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
             }
             if (res.isSuccess) {
-                _uiState.update { it.copy(selectedAccountIds = emptySet(), snackbarMessage = "Vault backup restored") }
+                _uiState.update { it.copy(selectedAccountIds = emptySet(), snackbarMessage = tr("Vault backup restored", "Backup wiederhergestellt")) }
                 refreshLocked()
             } else {
-                _uiState.update { it.copy(snackbarMessage = "Restore failed: ${res.exceptionOrNull()?.message}") }
+                _uiState.update { it.copy(snackbarMessage = tr("Restore failed: ${res.exceptionOrNull()?.message}", "Wiederherstellen fehlgeschlagen: ${res.exceptionOrNull()?.message}")) }
             }
             kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(res) }
         }
@@ -3769,29 +3789,29 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         val (fromDate, toDate, periodLabel) = when (effectiveRange) {
             TimeRange.DAYS_7 -> {
                 val start = today.minusDays(6)
-                Triple(start.toString(), today.toString(), "Last 7D")
+                Triple(start.toString(), today.toString(), tr("Last 7D", "Letzte 7 Tage"))
             }
             TimeRange.DAYS_30 -> {
                 val start = today.minusDays(29)
-                Triple(start.toString(), today.toString(), "Last 30D")
+                Triple(start.toString(), today.toString(), tr("Last 30D", "Letzte 30 Tage"))
             }
             TimeRange.WEEKS_12 -> {
                 val start = today.minusWeeks(12)
-                Triple(start.toString(), today.toString(), "Last 12W")
+                Triple(start.toString(), today.toString(), tr("Last 12W", "Letzte 12 Wochen"))
             }
             TimeRange.MONTHS_6 -> {
                 val start = today.minusMonths(6)
-                Triple(start.toString(), today.toString(), "Last 6M")
+                Triple(start.toString(), today.toString(), tr("Last 6M", "Letzte 6 Monate"))
             }
             TimeRange.YEAR_1 -> {
                 val start = today.minusYears(1)
-                Triple(start.toString(), today.toString(), "Last 1Y")
+                Triple(start.toString(), today.toString(), tr("Last 1Y", "Letzte 12 Monate"))
             }
             TimeRange.TODAY -> {
                 val day = today.plusDays(offset.toLong())
                 val lbl = when (offset) {
-                    0 -> "Today"
-                    -1 -> "Yesterday"
+                    0 -> tr("Today", "Heute")
+                    -1 -> tr("Yesterday", "Gestern")
                     else -> fmtDate(day)
                 }
                 Triple(day.toString(), day.toString(), lbl)
@@ -3799,7 +3819,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             TimeRange.THIS_WEEK -> {
                 val monday = today.monday().plusWeeks(offset.toLong())
                 val sunday = monday.plusDays(6)
-                val lbl = if (offset == 0) "This Week" else fmtSpan(monday, sunday)
+                val lbl = if (offset == 0) tr("This Week", "Diese Woche") else fmtSpan(monday, sunday)
                 Triple(monday.toString(), minOf(sunday, today).toString(), lbl)
             }
             TimeRange.THIS_MONTH -> {
@@ -3901,7 +3921,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     allDisplayAccounts.filter { it.includeInTotal }.sumOf { it.balanceCents }
                 }
 
-                val page = v.listTransactions(
+                val pageFilter =
                     BookingFilter(
                         accountIds = queryAccountIds,
                         categoryId = null,
@@ -3924,10 +3944,18 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         withBalances = true,
                         respectInTotal = false,
                         excludeArchivedAccounts = false,
-                    ),
-                )
-
+                    )
                 val categories = v.listCategories(fromDate, toDate)
+                val page = v.listTransactions(pageFilter).let { found ->
+                    // The core only knows the saved English names of the default categories
+                    val hits = categoriesShownAs(state.searchQuery, categories)
+                    if (hits.isEmpty()) return@let found
+                    val foundIds = found.transactions.mapTo(mutableSetOf()) { it.id }
+                    found.copy(
+                        transactions = v.listTransactions(pageFilter.copy(search = null)).transactions
+                            .filter { it.id in foundIds || it.categoryId in hits },
+                    )
+                }
                 val catById = categories.associateBy { it.id }
                 val neutralCatIds = categories
                     .filter {
@@ -4052,8 +4080,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     val sum = list.sumOf { abs(it.amountCents) }
                     CategorySpending(
                         categoryId = topCatId,
-                        name = topCat?.editName?.ifBlank { topCat.name }
-                            ?: first.categoryName.ifBlank { "Uncategorized" },
+                        name = topCat?.label
+                            ?: categoryLabel(first.categoryName).ifBlank { tr("Uncategorized", "Ohne Kategorie") },
                         colorHex = topCat?.colorHex?.ifBlank { first.categoryColorHex }
                             ?: first.categoryColorHex.ifBlank { "#78909C" },
                         symbol = topCat?.sfSymbol?.ifBlank { first.categorySymbol } ?: first.categorySymbol,
@@ -4442,15 +4470,15 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     autoCategorizeUncategorizedLocked(v)
                 }
                 val msg = if (count > 0) {
-                    "Auto-categorized $count transaction${if (count == 1) "" else "s"}"
+                    tr("Auto-categorized $count transaction${if (count == 1) "" else "s"}", "$count ${if (count == 1) "Buchung" else "Buchungen"} zugeordnet")
                 } else {
-                    "No uncategorized matches found"
+                    tr("No uncategorized matches found", "Keine passenden Buchungen ohne Kategorie gefunden")
                 }
                 _uiState.update { it.copy(snackbarMessage = msg) }
                 refreshLocked()
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(msg) }
             } catch (e: Exception) {
-                val err = "Auto-categorize failed: ${e.message}"
+                val err = tr("Auto-categorize failed: ${e.message}", "Zuordnen fehlgeschlagen: ${e.message}")
                 _uiState.update { it.copy(snackbarMessage = err) }
                 kotlinx.coroutines.withContext(Dispatchers.Main) { onDone(err) }
             }

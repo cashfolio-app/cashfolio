@@ -83,10 +83,12 @@ import de.girocrab.wallet.model.RecordFilterDirection
 import de.girocrab.wallet.model.TimeRange
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.model.activeFilters
+import de.girocrab.wallet.model.label
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.minusMonths
 import de.girocrab.wallet.platform.toUtcMillis
 import de.girocrab.wallet.platform.today
+import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.utcMillisToDate
 import de.girocrab.wallet.ui.components.accountTileColor
 import de.girocrab.wallet.ui.theme.WalletEmerald
@@ -156,7 +158,7 @@ fun WalletBottomPeriodBar(
             ) {
                 val isSteppable = state.selectedRange in SteppableRanges
                 IconButton(onClick = { onStepPeriod(-1) }, enabled = isSteppable, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous period")
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = tr("Previous period", "Voriger Zeitraum"))
                 }
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Row(
@@ -173,7 +175,7 @@ fun WalletBottomPeriodBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Choose period", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = tr("Choose period", "Zeitraum wählen"), modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = dropdownExpanded, onDismissRequest = { dropdownExpanded = false }) {
                         val choose = { range: TimeRange ->
@@ -204,7 +206,7 @@ fun WalletBottomPeriodBar(
                     enabled = isSteppable && state.periodOffset < 0,
                     modifier = Modifier.size(42.dp),
                 ) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Next period")
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = tr("Next period", "Nächster Zeitraum"))
                 }
 
                 Spacer(Modifier.width(4.dp))
@@ -222,7 +224,7 @@ fun WalletBottomPeriodBar(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FilterList,
-                            contentDescription = "Filters",
+                            contentDescription = tr("Filters", "Filter"),
                             tint = if (activeFilterCount > 0) Color.White else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(16.dp),
                         )
@@ -259,13 +261,13 @@ fun WalletBottomPeriodBar(
                         pickingStartDate = false
                         pickingEndDate = true
                     },
-                ) { Text("Next") }
+                ) { Text(tr("Next", "Weiter")) }
             },
             dismissButton = {
-                TextButton(onClick = { pickingStartDate = false }) { Text("Cancel") }
+                TextButton(onClick = { pickingStartDate = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) {
-            DatePicker(state = pickerState, title = { Text("First day", Modifier.padding(start = 24.dp, top = 16.dp)) })
+            DatePicker(state = pickerState, title = { Text(tr("First day", "Erster Tag"), Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
     }
 
@@ -290,10 +292,10 @@ fun WalletBottomPeriodBar(
                 ) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { pickingEndDate = false }) { Text("Cancel") }
+                TextButton(onClick = { pickingEndDate = false }) { Text(tr("Cancel", "Abbrechen")) }
             },
         ) {
-            DatePicker(state = pickerState, title = { Text("Last day", Modifier.padding(start = 24.dp, top = 16.dp)) })
+            DatePicker(state = pickerState, title = { Text(tr("Last day", "Letzter Tag"), Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
     }
 }
@@ -322,12 +324,12 @@ fun FilterChipsBar(
             FilterChip(
                 selected = true,
                 onClick = { onRemoveFilter(filter) },
-                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove filter", modifier = Modifier.size(15.dp)) },
+                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = tr("Remove filter", "Filter entfernen"), modifier = Modifier.size(15.dp)) },
                 label = { Text(filter.label, maxLines = 1) },
             )
         }
         if (filters.size > 1) {
-            item { TextButton(onClick = onClearAllFilters) { Text("Clear all") } }
+            item { TextButton(onClick = onClearAllFilters) { Text(tr("Clear all", "Alle entfernen")) } }
         }
         items(state.filterTemplates, key = { it.id }) { tpl ->
             val active = tpl == saved
@@ -401,23 +403,23 @@ fun FilterAndDateSheet(
         (state.tags + state.archivedTags).distinctBy { it.id }
     }
     val tagValueLabel = when {
-        includeTagIds.isEmpty() && excludeTagIds.isEmpty() -> "All"
+        includeTagIds.isEmpty() && excludeTagIds.isEmpty() -> tr("All", "Alle")
         else -> buildList {
             if (includeTagIds.isNotEmpty()) add("+${includeTagIds.size}")
             if (excludeTagIds.isNotEmpty()) add("−${excludeTagIds.size}")
         }.joinToString(" / ")
     }
     val categoryValueLabel = when {
-        includeCategoryIds.isEmpty() && excludeCategoryIds.isEmpty() -> "All categories"
+        includeCategoryIds.isEmpty() && excludeCategoryIds.isEmpty() -> tr("All categories", "Alle Kategorien")
         else -> buildList {
             if (includeCategoryIds.isNotEmpty()) add("+${includeCategoryIds.size}")
             if (excludeCategoryIds.isNotEmpty()) add("−${excludeCategoryIds.size}")
         }.joinToString(" / ")
     }
     val accountValueLabel = when (selectedAccounts.size) {
-        0 -> "All accounts"
-        1 -> state.accounts.firstOrNull { it.id in selectedAccounts }?.name ?: "1 selected"
-        else -> "${selectedAccounts.size} selected"
+        0 -> tr("All accounts", "Alle Konten")
+        1 -> state.accounts.firstOrNull { it.id in selectedAccounts }?.name ?: tr("1 selected", "1 ausgewählt")
+        else -> tr("${selectedAccounts.size} selected", "${selectedAccounts.size} ausgewählt")
     }
     val hasAnyFilter = selectedAccounts.isNotEmpty() ||
         includeCategoryIds.isNotEmpty() ||
@@ -441,7 +443,7 @@ fun FilterAndDateSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Filters",
+                    text = tr("Filters", "Filter"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -456,14 +458,14 @@ fun FilterAndDateSheet(
                         excludeTagIds = emptySet()
                     },
                 ) {
-                    Text("Reset all")
+                    Text(tr("Reset all", "Zurücksetzen"))
                 }
             }
 
             // Saved Filter Templates
             if (state.filterTemplates.isNotEmpty()) {
                 Text(
-                    text = "Saved filters",
+                    text = tr("Saved filters", "Gespeicherte Filter"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -486,7 +488,7 @@ fun FilterAndDateSheet(
                             trailingIcon = {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Delete saved filter",
+                                    contentDescription = tr("Delete saved filter", "Gespeicherten Filter löschen"),
                                     tint = WalletExpenseRed,
                                     modifier = Modifier
                                         .size(16.dp)
@@ -502,7 +504,7 @@ fun FilterAndDateSheet(
 
             FilterRowHeader(
                 icon = Icons.Rounded.AccountBalanceWallet,
-                title = "Accounts",
+                title = tr("Accounts", "Konten"),
                 value = accountValueLabel,
                 expanded = expandAccounts,
                 onClick = { expandAccounts = !expandAccounts },
@@ -515,7 +517,7 @@ fun FilterAndDateSheet(
                     FilterChip(
                         selected = selectedAccounts.isEmpty(),
                         onClick = { selectedAccounts = emptySet() },
-                        label = { Text("All") },
+                        label = { Text(tr("All", "Alle")) },
                     )
                     state.accounts.forEachIndexed { idx, acc ->
                         val chosen = acc.id in selectedAccounts
@@ -543,7 +545,7 @@ fun FilterAndDateSheet(
             // Categories: Include + Exclude (works on both Records and Statistics!)
             FilterRowHeader(
                 icon = Icons.Rounded.Category,
-                title = "Categories",
+                title = tr("Categories", "Kategorien"),
                 value = categoryValueLabel,
                 expanded = expandCategories,
                 onClick = { expandCategories = !expandCategories },
@@ -560,7 +562,7 @@ fun FilterAndDateSheet(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = WalletIncomeGreen, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Include", color = WalletIncomeGreen, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Include", "Nur diese"), color = WalletIncomeGreen, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = { categoryPickerMode = false },
@@ -569,7 +571,7 @@ fun FilterAndDateSheet(
                     ) {
                         Icon(Icons.Rounded.Remove, contentDescription = null, tint = WalletExpenseRed, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Exclude", color = WalletExpenseRed, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Exclude", "Ohne diese"), color = WalletExpenseRed, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (includeCategoryIds.isNotEmpty() || excludeCategoryIds.isNotEmpty()) {
@@ -578,20 +580,20 @@ fun FilterAndDateSheet(
                         verticalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
                         includeCategoryIds.forEach { cid ->
-                            val cName = state.categories.firstOrNull { it.id == cid }?.let { it.editName.ifBlank { it.name } } ?: "#$cid"
+                            val cName = state.categories.firstOrNull { it.id == cid }?.label ?: "#$cid"
                             FilterChip(
                                 selected = true,
                                 onClick = { includeCategoryIds = includeCategoryIds - cid },
-                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp)) },
+                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = tr("Remove", "Entfernen"), modifier = Modifier.size(14.dp)) },
                                 label = { Text("+ $cName", color = WalletIncomeGreen, fontWeight = FontWeight.Bold) },
                             )
                         }
                         excludeCategoryIds.forEach { cid ->
-                            val cName = state.categories.firstOrNull { it.id == cid }?.let { it.editName.ifBlank { it.name } } ?: "#$cid"
+                            val cName = state.categories.firstOrNull { it.id == cid }?.label ?: "#$cid"
                             FilterChip(
                                 selected = true,
                                 onClick = { excludeCategoryIds = excludeCategoryIds - cid },
-                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp)) },
+                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = tr("Remove", "Entfernen"), modifier = Modifier.size(14.dp)) },
                                 label = { Text("− $cName", color = WalletExpenseRed, fontWeight = FontWeight.Bold) },
                             )
                         }
@@ -611,7 +613,7 @@ fun FilterAndDateSheet(
                 )
                 if (expandTags) {
                     Text(
-                        text = "Tap once to include, twice to leave out",
+                        text = tr("Tap once to include, twice to leave out", "Einmal tippen: nur diese. Zweimal tippen: ohne diese."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -664,7 +666,7 @@ fun FilterAndDateSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Text("Type", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(tr("Type", "Art"), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
                     RecordFilterDirection.entries.forEach { dir ->
                         FilterChip(
@@ -688,17 +690,17 @@ fun FilterAndDateSheet(
                     FilterChip(
                         selected = checkedFilter == null,
                         onClick = { checkedFilter = null },
-                        label = { Text("All") },
+                        label = { Text(tr("All", "Alle")) },
                     )
                     FilterChip(
                         selected = checkedFilter == true,
                         onClick = { checkedFilter = true },
-                        label = { Text("Confirmed") },
+                        label = { Text(tr("Confirmed", "Geprüft")) },
                     )
                     FilterChip(
                         selected = checkedFilter == false,
                         onClick = { checkedFilter = false },
-                        label = { Text("New") },
+                        label = { Text(tr("New", "Neu")) },
                     )
                 }
             }
@@ -721,7 +723,7 @@ fun FilterAndDateSheet(
                 ) {
                     Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (activeTemplate != null) "Update saved filter" else "Save filter", maxLines = 1)
+                    Text(if (activeTemplate != null) tr("Update saved filter", "Gespeicherten Filter ändern") else tr("Save filter", "Filter speichern"), maxLines = 1)
                 }
                 Button(
                     onClick = {
@@ -742,7 +744,7 @@ fun FilterAndDateSheet(
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Apply", fontWeight = FontWeight.Bold)
+                    Text(tr("Apply", "Anwenden"), fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -753,7 +755,7 @@ fun FilterAndDateSheet(
         CategoryPickerDialog(
             categories = state.categories,
             selectedId = null,
-            title = if (isInclude) "Include Category" else "Exclude Category",
+            title = if (isInclude) tr("Include Category", "Nur diese Kategorie") else tr("Exclude Category", "Ohne diese Kategorie"),
             topLevelOptionLabel = null,
             onDismiss = { categoryPickerMode = null },
             onSelect = { chosen ->
@@ -776,7 +778,7 @@ fun FilterAndDateSheet(
             onDismissRequest = { showSaveTemplateDialog = false },
             title = {
                 Text(
-                    text = if (activeTemplate != null) "Update saved filter" else "Save filter",
+                    text = if (activeTemplate != null) tr("Update saved filter", "Gespeicherten Filter ändern") else tr("Save filter", "Filter speichern"),
                     fontWeight = FontWeight.Bold,
                 )
             },
@@ -785,7 +787,7 @@ fun FilterAndDateSheet(
                     OutlinedTextField(
                         value = newTemplateName,
                         onValueChange = { newTemplateName = it },
-                        label = { Text("Name, for example: without holidays") },
+                        label = { Text(tr("Name, for example: without holidays", "Name, zum Beispiel: ohne Urlaub")) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -812,12 +814,12 @@ fun FilterAndDateSheet(
                             },
                             enabled = newTemplateName.isNotBlank(),
                         ) {
-                            Text("Save as a new filter instead")
+                            Text(tr("Save as a new filter instead", "Als neuen Filter speichern"))
                         }
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { showSaveTemplateDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showSaveTemplateDialog = false }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -841,7 +843,7 @@ fun FilterAndDateSheet(
                     enabled = newTemplateName.isNotBlank(),
                 ) {
                     Text(
-                        if (activeTemplate != null) "Update" else "Save & Apply",
+                        if (activeTemplate != null) tr("Update", "Aktualisieren") else tr("Save & Apply", "Speichern und anwenden"),
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -852,9 +854,9 @@ fun FilterAndDateSheet(
     deletingTemplate?.let { tpl ->
         AlertDialog(
             onDismissRequest = { deletingTemplate = null },
-            title = { Text("Delete \"${tpl.name}\"?", fontWeight = FontWeight.Bold) },
-            text = { Text("Your records stay as they are.") },
-            dismissButton = { TextButton(onClick = { deletingTemplate = null }) { Text("Cancel") } },
+            title = { Text(tr("Delete \"${tpl.name}\"?", "„${tpl.name}“ löschen?"), fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Your records stay as they are.", "Deine Buchungen bleiben unverändert.")) },
+            dismissButton = { TextButton(onClick = { deletingTemplate = null }) { Text(tr("Cancel", "Abbrechen")) } },
             confirmButton = {
                 Button(
                     onClick = {
@@ -862,7 +864,7 @@ fun FilterAndDateSheet(
                         deletingTemplate = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = WalletExpenseRed),
-                ) { Text("Delete", fontWeight = FontWeight.Bold) }
+                ) { Text(tr("Delete", "Löschen"), fontWeight = FontWeight.Bold) }
             },
         )
     }

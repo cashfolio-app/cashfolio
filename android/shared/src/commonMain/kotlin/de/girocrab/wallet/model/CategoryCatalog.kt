@@ -3,6 +3,7 @@ package de.girocrab.wallet.model
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
 import de.girocrab.wallet.core.Vault
+import de.girocrab.wallet.platform.isGerman
 
 /** A default category. [importNames] are names other apps use for the same thing in their exports. */
 data class DefaultCategory(
@@ -13,6 +14,36 @@ data class DefaultCategory(
     val importNames: List<String> = emptyList(),
     val children: List<DefaultCategory> = emptyList(),
 )
+
+/** A category name as the user sees it. Names the user chose are shown as they are. */
+fun categoryLabel(name: String): String = if (isGerman) CategoryCatalog.germanNames[name] ?: name else name
+
+val Category.label: String get() = categoryLabel(editName.ifBlank { name })
+val Category.pathLabel: String get() = path.split(" › ").joinToString(" › ", transform = ::categoryLabel).ifBlank { label }
+
+/** The categories whose German name contains [query]; empty in English, where shown and saved names are the same. */
+fun categoriesShownAs(query: String, categories: List<Category>): Set<Long> {
+    val text = query.trim()
+    if (!isGerman || text.isEmpty()) return emptySet()
+    return categories.filter { it.pathLabel.contains(text, ignoreCase = true) }.map { it.id }.toSet()
+}
+
+/** The start of names CashFolio itself gives to transfers and trades. They are saved in English. */
+private val savedPrefixes = listOf(
+    "Transfer → " to "Umbuchung → ", "Transfer ← " to "Umbuchung ← ", "Buy " to "Kauf ", "Sell " to "Verkauf ",
+    "Bought " to "Gekauft: ", "Sold " to "Verkauft: ", "Split transfer from " to "Umgebuchter Teil von ",
+)
+private val savedTexts = mapOf(
+    "Expense" to "Ausgabe", "Income" to "Einnahme", "Transfer" to "Umbuchung", "Internal transfer" to "Eigene Umbuchung",
+)
+
+/** A payee or description as the user sees it. */
+fun recordLabel(text: String): String {
+    if (!isGerman) return text
+    savedTexts[text]?.let { return it }
+    val (en, de) = savedPrefixes.firstOrNull { text.startsWith(it.first) } ?: return text
+    return de + text.removePrefix(en)
+}
 
 /** CashFolio's default categories and how imported category names map to them. */
 object CategoryCatalog {
@@ -133,6 +164,86 @@ object CategoryCatalog {
         ),
         DefaultCategory("Other", "category", "#8B8F94", importNames = listOf("Others", "Missing")),
         DefaultCategory("Transfer", "arrow.left.arrow.right", "#1E88E5", CategoryRole.NEUTRAL, listOf("Transfer, withdraw")),
+    )
+
+    /**
+     * German names of the default categories, only for showing them. The vault always holds the
+     * English names, because imports, rules and transfers recognize the categories by them.
+     */
+    val germanNames: Map<String, String> = mapOf(
+        "Food" to "Essen & Trinken",
+        "Groceries" to "Lebensmittel",
+        "Eating out" to "Restaurant & Imbiss",
+        "Coffee & bars" to "Café & Bar",
+        "Home" to "Wohnen",
+        "Rent" to "Miete",
+        "Home loan" to "Immobilienkredit",
+        "Electricity & heating" to "Strom & Heizung",
+        "Repairs" to "Reparaturen",
+        "Furniture & garden" to "Möbel & Garten",
+        "Household services" to "Dienstleistungen",
+        "Getting around" to "Unterwegs",
+        "Bus & train" to "Bus & Bahn",
+        "Taxi & sharing" to "Taxi & Sharing",
+        "Fuel & charging" to "Tanken & Laden",
+        "Parking" to "Parken",
+        "Car upkeep" to "Werkstatt & Pflege",
+        "Car rental & leasing" to "Mietwagen & Leasing",
+        "Work trips" to "Dienstreisen",
+        "Shopping" to "Shopping",
+        "Clothing" to "Kleidung",
+        "Electronics" to "Elektronik",
+        "Gifts" to "Geschenke",
+        "Office & tools" to "Büro & Werkzeug",
+        "Health" to "Gesundheit",
+        "Doctor & pharmacy" to "Arzt & Apotheke",
+        "Drugstore" to "Drogerie",
+        "Personal care" to "Körperpflege",
+        "Sport" to "Sport",
+        "Free time" to "Freizeit",
+        "Travel" to "Reisen",
+        "Events" to "Veranstaltungen",
+        "Hobbies" to "Hobbys",
+        "Streaming" to "Streaming",
+        "Books & music" to "Bücher & Musik",
+        "Apps & games" to "Apps & Spiele",
+        "Celebrations" to "Feiern",
+        "Betting" to "Lotto & Wetten",
+        "Family" to "Familie",
+        "Children" to "Kinder",
+        "Pets" to "Haustiere",
+        "Education" to "Bildung",
+        "Child support" to "Kindesunterhalt",
+        "Bills & fees" to "Verträge & Gebühren",
+        "Phone" to "Handy & Telefon",
+        "Internet" to "Internet",
+        "Insurance" to "Versicherungen",
+        "Taxes" to "Steuern",
+        "Loans" to "Kredite",
+        "Bank fees" to "Bankgebühren",
+        "Fines" to "Bußgelder",
+        "Advice" to "Beratung",
+        "Post & shipping" to "Post & Versand",
+        "Savings & investing" to "Sparen & Anlegen",
+        "Savings" to "Sparen",
+        "Stocks & funds" to "Aktien & Fonds",
+        "Property" to "Immobilien",
+        "Valuables" to "Wertsachen",
+        "Income" to "Einnahmen",
+        "Salary" to "Gehalt",
+        "Interest & dividends" to "Zinsen & Dividenden",
+        "Refunds" to "Erstattungen",
+        "Sales" to "Verkäufe",
+        "Rent received" to "Mieteinnahmen",
+        "Benefits & grants" to "Zuschüsse & Leistungen",
+        "Money returned" to "Zurückgezahltes Geld",
+        "Gifts received" to "Geldgeschenke",
+        "Child support received" to "Erhaltener Unterhalt",
+        "Vouchers" to "Gutscheine",
+        "Winnings" to "Gewinne",
+        "Other" to "Sonstiges",
+        "Transfer" to "Umbuchung",
+        "ETF & Stock Trades" to "ETF- & Aktienkäufe",
     )
 
     /** Colours of the first default set. Only categories still wearing one get a new colour. */
