@@ -59,12 +59,14 @@ import de.girocrab.wallet.platform.shortName
 import de.girocrab.wallet.ui.components.BalanceTrendChart
 import de.girocrab.wallet.ui.components.CashFlowTrendChart
 import de.girocrab.wallet.ui.components.ColumnTrackBarChart
+import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountTileColor
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.parseHexColor
+import de.girocrab.wallet.ui.components.withDistinctColors
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
@@ -182,12 +184,22 @@ private fun SpendingTab(
                     val c = catById.getValue(id)
                     val name = c.editName.ifBlank { c.name }
                     CategorySpending(id, if (id == openId) "$name (general)" else name, c.colorHex, c.sfSymbol, cents, cents.toFloat() / total)
-                }
+                }.withDistinctColors()
             }
         }
     }
     val total = if (byLabel) expenses.sumOf { -it.amountCents } else items.sumOf { it.amountCents }
     val previous = state.periodComparison.expenses.previousTotalCents
+
+    /** Opens the subcategories, or the records if there are none. */
+    fun openItem(item: CategorySpending): (() -> Unit)? {
+        val id = item.categoryId
+        return when {
+            byLabel || id == null -> null
+            openCategoryId == null && state.categories.any { it.parentId == id } -> ({ openCategoryId = id })
+            else -> ({ onOpenCategoryRecords(id) })
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WalletDashboardCard(
@@ -219,24 +231,30 @@ private fun SpendingTab(
             if (items.isEmpty()) {
                 Hint("Nothing spent in this period.")
             } else {
+                // Records can carry several labels, so labels don't add up to a whole
                 if (!byLabel) {
-                    ShareBar(items.map { parseHexColor(it.colorHex) to it.amountCents })
-                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                        SpendingDonutChart(
+                            items = items,
+                            totalCents = total,
+                            currency = state.primaryCurrency,
+                            privacyMode = state.privacyMode,
+                            size = 196.dp,
+                            strokeWidth = 28.dp,
+                            centerLabel = openCategory?.editName ?: "Spent",
+                            onSliceClick = { slice -> openItem(slice)?.invoke() },
+                            onCenterClick = { openCategoryId = null },
+                        )
+                    }
                 }
                 items.forEach { item ->
-                    val hasChildren = !byLabel && openCategoryId == null && item.categoryId != null &&
-                        state.categories.any { it.parentId == item.categoryId }
                     AmountRow(
                         name = item.name,
                         detail = percent(item.amountCents, total),
                         amount = formatMoney(item.amountCents, state.primaryCurrency, state.privacyMode),
                         color = parseHexColor(item.colorHex),
                         icon = if (byLabel) null else categoryIcon(item.symbol, item.name),
-                        onClick = when {
-                            hasChildren -> ({ openCategoryId = item.categoryId })
-                            byLabel || item.categoryId == null -> null
-                            else -> ({ onOpenCategoryRecords(item.categoryId) })
-                        },
+                        onClick = openItem(item),
                     )
                 }
                 if (openCategoryId != null) {

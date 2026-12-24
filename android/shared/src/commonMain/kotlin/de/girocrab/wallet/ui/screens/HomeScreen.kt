@@ -7,9 +7,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +63,7 @@ import de.girocrab.wallet.ui.components.ComparisonBefore
 import de.girocrab.wallet.ui.components.ComparisonNow
 import de.girocrab.wallet.ui.components.ComparisonYearAgo
 import de.girocrab.wallet.ui.components.PeriodComparisonChart
+import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.accountKindIcon
 import de.girocrab.wallet.ui.components.accountTileColor
@@ -156,6 +159,50 @@ fun HomeScreen(
                     )
                 },
             ) { InOutBars(state) }
+        }
+
+        if (state.spendingByCategory.isNotEmpty()) {
+            item {
+                WalletDashboardCard(
+                    title = "Spending",
+                    subtitle = state.activePeriodLabel,
+                    onClick = { onOpenStatsTab(StatsTab.SPENDING) },
+                ) {
+                    val total = state.spendingByCategory.sumOf { it.amountCents }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SpendingDonutChart(
+                            items = state.spendingByCategory,
+                            totalCents = total,
+                            currency = state.primaryCurrency,
+                            privacyMode = state.privacyMode,
+                            size = 142.dp,
+                            strokeWidth = 20.dp,
+                            centerLabel = "Spent",
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.spendingByCategory.take(5).forEach { item ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(parseHexColor(item.colorHex)))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        item.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        percent(item.amountCents, total),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (state.walletBudgets.isNotEmpty()) {
@@ -420,7 +467,7 @@ private fun AccountsCard(
     val haptic = LocalHapticFeedback.current
     val selected = state.selectedAccountIds
     var showAll by remember { mutableStateOf(false) }
-    val visible = if (showAll) state.accounts else state.accounts.filterIndexed { i, a -> i < 5 || a.id in selected }
+    val visible = if (showAll) state.accounts else state.accounts.filterIndexed { i, a -> i < 6 || a.id in selected }
     WalletDashboardCard(
         title = "Accounts",
         trailing = {
@@ -431,52 +478,31 @@ private fun AccountsCard(
                     selected.singleOrNull()?.let { id -> state.accounts.firstOrNull { it.id == id } }?.let { account ->
                         TextButton(onClick = { onEdit(account) }) { Text("Edit") }
                     }
-                    TextButton(onClick = onClear) { Text("Show all") }
+                    TextButton(onClick = onClear) { Text("Clear filter") }
                 }
             }
         },
     ) {
-        visible.forEach { account ->
-            val isSelected = account.id in selected
-            val color = accountTileColor(account, state.accounts.indexOf(account))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) WalletEmerald.copy(alpha = 0.12f) else Color.Transparent)
-                    .combinedClickable(
-                        onClick = { onSelect(account.id) },
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggle(account.id)
-                        },
-                    )
-                    .padding(horizontal = 4.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (isSelected) Icons.Rounded.CheckCircle else accountKindIcon(account.kind),
-                        contentDescription = if (isSelected) "Selected" else null,
-                        tint = color,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(account.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    syncHint(state, account)?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            visible.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
+                    pair.forEach { account ->
+                        AccountCard(
+                            account = account,
+                            color = accountTileColor(account, state.accounts.indexOf(account)),
+                            selected = account.id in selected,
+                            hint = syncHint(state, account),
+                            privacyMode = state.privacyMode,
+                            onClick = { onSelect(account.id) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggle(account.id)
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    formatMoney(account.balanceCents, account.currency, state.privacyMode),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -485,9 +511,54 @@ private fun AccountsCard(
                 Spacer(Modifier.width(4.dp))
                 Text("Add account")
             }
-            if (state.accounts.size > 5) {
+            if (state.accounts.size > 6) {
                 TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Show fewer" else "Show all ${state.accounts.size}") }
             }
+        }
+    }
+}
+
+/** Tinted in the account's color, filled while the account is selected as a filter. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AccountCard(
+    account: Account,
+    color: Color,
+    selected: Boolean,
+    hint: String?,
+    privacyMode: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val content = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) color else color.copy(alpha = 0.13f))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else accountKindIcon(account.kind),
+                contentDescription = if (selected) "Selected" else null,
+                tint = if (selected) Color.White else color,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(account.name, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            formatMoney(account.balanceCents, account.currency, privacyMode),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = content,
+            maxLines = 1,
+        )
+        if (hint != null) {
+            Text(hint, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

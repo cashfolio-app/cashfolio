@@ -79,16 +79,19 @@ import de.girocrab.wallet.model.BudgetAnalysisSnapshot
 import de.girocrab.wallet.model.BudgetCumulativePoint
 import de.girocrab.wallet.model.BudgetPeriodBar
 import de.girocrab.wallet.model.BudgetTrackStatus
+import de.girocrab.wallet.model.CategorySpending
 import de.girocrab.wallet.model.WalletBudgetStatus
 import de.girocrab.wallet.model.WalletUiState
 import de.girocrab.wallet.platform.DatePattern
 import de.girocrab.wallet.platform.format
+import de.girocrab.wallet.ui.components.SpendingDonutChart
 import de.girocrab.wallet.ui.components.TopAppBar
 import de.girocrab.wallet.ui.components.WalletSegmentedToggle
 import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatCompactAmount
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.parseHexColor
+import de.girocrab.wallet.ui.components.withDistinctColors
 import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
@@ -423,7 +426,6 @@ private fun DetailCard(
     }
 }
 
-
 @Composable
 private fun BudgetSummaryCard(
     budget: WalletBudgetStatus,
@@ -486,9 +488,11 @@ private fun SpendBreakdownCard(
     val parentName = parentId?.let { id -> categoriesById[id]?.editName ?: snapshot.categorySlices.firstOrNull { it.categoryId == id }?.name }
     val slices = when {
         byLabel -> snapshot.labelSlices
-        parentId != null -> snapshot.subcategorySlicesByParentId[parentId].orEmpty()
+        parentId != null -> snapshot.subcategorySlicesByParentId[parentId].orEmpty().withDistinctColors()
         else -> snapshot.categorySlices
     }
+    fun canOpen(slice: CategorySpending) = !byLabel && parentId == null &&
+        snapshot.subcategorySlicesByParentId[slice.categoryId ?: -1L].orEmpty().isNotEmpty()
     val total = if (parentId == null) snapshot.spentCents else slices.sumOf { it.amountCents }
 
     DetailCard {
@@ -511,25 +515,37 @@ private fun SpendBreakdownCard(
         if (slices.isEmpty()) {
             Hint("Nothing spent in this period yet.")
         } else {
-            ShareBar(slices.map { parseHexColor(it.colorHex) to it.amountCents })
+            // Records can carry several labels, so labels don't add up to a whole
+            if (!byLabel && slices.size > 1) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    SpendingDonutChart(
+                        items = slices,
+                        totalCents = total,
+                        currency = budget.currency,
+                        privacyMode = privacyMode,
+                        size = 176.dp,
+                        strokeWidth = 26.dp,
+                        centerLabel = parentName ?: "Spent",
+                        onSliceClick = { slice -> if (canOpen(slice)) parentId = slice.categoryId },
+                        onCenterClick = { parentId = null },
+                    )
+                }
+            }
             Column {
                 slices.forEach { slice ->
-                    val canOpen = !byLabel && parentId == null && snapshot.subcategorySlicesByParentId[slice.categoryId ?: -1L].orEmpty().isNotEmpty()
                     AmountRow(
                         name = slice.name,
                         detail = percent(slice.amountCents, total),
                         amount = formatMoney(slice.amountCents, budget.currency, privacyMode),
                         color = parseHexColor(slice.colorHex),
                         icon = if (byLabel) null else categoryIcon(slice.symbol, slice.name),
-                        onClick = if (canOpen) ({ parentId = slice.categoryId }) else null,
+                        onClick = if (canOpen(slice)) ({ parentId = slice.categoryId }) else null,
                     )
                 }
             }
         }
     }
 }
-
-
 
 @Composable
 private fun SpendTrendCard(

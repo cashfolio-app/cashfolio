@@ -1,5 +1,7 @@
 package de.girocrab.wallet.ui.components
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -1039,5 +1041,18 @@ fun ColumnTrackBarChart(
             }
             Text(bars.last().first, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Subcategories often share their parent's color: gives repeated colors lighter shades so slices stay apart. */
+fun List<CategorySpending>.withDistinctColors(): List<CategorySpending> {
+    val used = mutableMapOf<String, Int>()
+    return map { item ->
+        val key = item.colorHex.uppercase()
+        val repeat = used.getOrElse(key) { 0 }
+        used[key] = repeat + 1
+        if (repeat == 0) return@map item
+        val shade = lerp(parseHexColor(item.colorHex), Color.White, (repeat * 0.18f).coerceAtMost(0.72f))
+        item.copy(colorHex = "#" + (shade.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0'))
     }
 }
