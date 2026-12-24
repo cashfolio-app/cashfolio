@@ -134,21 +134,9 @@ jobs:
                               media_body=media,
                           ).execute()
 
-          try:
-              service.edits().commit(
-                  packageName=package_name,
-                  editId=edit_id,
-                  changesNotSentForReview=not_for_review,
-              ).execute()
-          except HttpError as e:
-              if not not_for_review and "changesNotSentForReview" in str(e):
-                  print("Retrying commit with changesNotSentForReview=True...")
-                  service.edits().commit(
-                      packageName=package_name,
-                      editId=edit_id,
-                      changesNotSentForReview=True,
-                  ).execute()
-              else:
-                  raise
+          commit_kwargs = {"packageName": package_name, "editId": edit_id}
+          if not_for_review:
+              commit_kwargs["changesNotSentForReview"] = True
+          service.edits().commit(**commit_kwargs).execute()
           print("Successfully synced all Play Store metadata and images!")
           PY
