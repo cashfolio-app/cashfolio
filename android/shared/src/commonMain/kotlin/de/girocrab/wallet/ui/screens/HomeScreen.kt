@@ -152,23 +152,6 @@ fun HomeScreen(
             ) { NetWorthTrend(state, 112) }
         }
 
-        item {
-            val left = state.periodIncomeCents - state.periodExpenseCents
-            WalletDashboardCard(
-                title = tr("In & out", "Einnahmen und Ausgaben"),
-                subtitle = state.activePeriodLabel,
-                onClick = { onOpenStatsTab(StatsTab.IN_AND_OUT) },
-                trailing = {
-                    Text(
-                        text = "${formatMoney(kotlin.math.abs(left), state.primaryCurrency, state.privacyMode)} ${if (left >= 0L) tr("left", "übrig") else tr("over", "zu viel ausgegeben")}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (left >= 0L) WalletIncomeGreen else WalletExpenseRed,
-                    )
-                },
-            ) { InOutBars(state) }
-        }
-
         if (state.spendingByCategory.isNotEmpty()) {
             item {
                 WalletDashboardCard(
@@ -177,6 +160,8 @@ fun HomeScreen(
                     onClick = { onOpenStatsTab(StatsTab.SPENDING) },
                 ) {
                     val total = state.spendingByCategory.sumOf { it.amountCents }
+                    SpendingChange(total, state)
+                    Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SpendingDonutChart(
                             items = state.spendingByCategory,
@@ -221,6 +206,14 @@ fun HomeScreen(
                     onBudgetClick = onOpenBudgetDetail,
                 )
             }
+        }
+
+        item {
+            PeriodComparisonCard(state, startWith = ComparisonMetric.EXPENSES, onClick = { onOpenStatsTab(StatsTab.IN_AND_OUT) })
+        }
+
+        if (state.spendingNature.totalCents > 0L) {
+            item { NeedsAndWantsCard(state, onClick = { onOpenStatsTab(StatsTab.SPENDING) }) }
         }
 
         if (state.plannedPayments.isNotEmpty()) {
@@ -275,25 +268,18 @@ fun HomeScreen(
 @Composable
 fun PeriodComparisonCard(
     state: WalletUiState,
-    onShowMore: (() -> Unit)? = null,
+    startWith: ComparisonMetric = ComparisonMetric.CASH_FLOW,
+    onClick: (() -> Unit)? = null,
 ) {
-    var metric by remember { mutableStateOf(ComparisonMetric.CASH_FLOW) }
-    val series = state.periodComparison.forMetric(metric)
+    var metric by remember { mutableStateOf(startWith) }
+    // Without records from a year ago there is nothing to compare with
+    val hasLastYear = state.periodComparison.run { income.lastYearTotalCents != 0L || expenses.lastYearTotalCents != 0L }
+    val series = state.periodComparison.forMetric(metric).let { if (hasLastYear) it else it.copy(lastYearCumulative = emptyList()) }
 
     WalletDashboardCard(
         title = tr("Compared with before", "Im Vergleich"),
         subtitle = state.activePeriodLabel,
-        onClick = onShowMore,
-        trailing = if (onShowMore != null) {
-            {
-                TextButton(onClick = onShowMore) {
-                    Text(tr("All records", "Alle Buchungen"))
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-            }
-        } else {
-            null
-        },
+        onClick = onClick,
     ) {
         WalletSegmentedToggle(
             options = ComparisonMetric.entries.map { it.label },
@@ -309,7 +295,7 @@ fun PeriodComparisonCard(
         ) {
             ComparisonLegendItem(tr("Now", "Jetzt"), series.currentTotalCents, ComparisonNow, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
             ComparisonLegendItem(tr("Before", "Davor"), series.previousTotalCents, ComparisonBefore, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
-            ComparisonLegendItem(tr("A year ago", "Vor einem Jahr"), series.lastYearTotalCents, ComparisonYearAgo, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
+            if (hasLastYear) ComparisonLegendItem(tr("A year ago", "Vor einem Jahr"), series.lastYearTotalCents, ComparisonYearAgo, state.primaryCurrency, state.privacyMode, Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(8.dp))

@@ -197,7 +197,6 @@ private fun SpendingTab(
         }
     }
     val total = if (byLabel) expenses.sumOf { -it.amountCents } else items.sumOf { it.amountCents }
-    val previous = state.periodComparison.expenses.previousTotalCents
 
     /** Opens the subcategories, or the records if there are none. */
     fun openItem(item: CategorySpending): (() -> Unit)? {
@@ -224,9 +223,7 @@ private fun SpendingTab(
             },
         ) {
             BigAmount(formatMoney(total, state.primaryCurrency, state.privacyMode))
-            if (openCategoryId == null && !byLabel && previous > 0L) {
-                ChangeSentence(total - previous, state, moreIsGood = false)
-            }
+            if (openCategoryId == null && !byLabel) SpendingChange(total, state)
             if (openCategoryId == null) {
                 Spacer(Modifier.height(12.dp))
                 WalletSegmentedToggle(
@@ -314,9 +311,9 @@ private fun SpendingTab(
 }
 
 @Composable
-private fun NeedsAndWantsCard(state: WalletUiState) {
+internal fun NeedsAndWantsCard(state: WalletUiState, onClick: (() -> Unit)? = null) {
     val split = state.spendingNature
-    WalletDashboardCard(title = tr("Essentials and extras", "Notwendiges und Extras"), subtitle = tr("Estimated from your categories", "Anhand deiner Kategorien geschätzt")) {
+    WalletDashboardCard(title = tr("Essentials and extras", "Notwendiges und Extras"), subtitle = tr("${state.activePeriodLabel}, estimated from your categories", "${state.activePeriodLabel}, anhand deiner Kategorien geschätzt"), onClick = onClick) {
         val rows = listOf(
             Triple(tr("Essentials", "Notwendiges"), split.needsCents, WalletTransferBlue),
             Triple("Extras", split.wantsCents, WalletAmber),
@@ -559,6 +556,13 @@ private fun CardTotal(cents: Long, state: WalletUiState) =
 @Composable
 internal fun Hint(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** How much more or less was spent than in the period before, if there was one. */
+@Composable
+internal fun SpendingChange(spentCents: Long, state: WalletUiState) {
+    val previous = state.periodComparison.expenses.previousTotalCents
+    if (previous > 0L) ChangeSentence(spentCents - previous, state, moreIsGood = false)
+}
 
 @Composable
 private fun ChangeSentence(change: Long, state: WalletUiState, moreIsGood: Boolean) {

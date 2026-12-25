@@ -209,9 +209,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) { refreshLocked() }
     }
 
+    /** From home, so statistics show the same days as the card that was tapped. */
     fun openStatsTab(statsTab: StatsTab) = moveTo {
         it.copy(
             returnPlaces = it.returnPlaces + it.place(),
+            selectedRange = HOME_RANGE,
+            periodOffset = 0,
             selectedTab = WalletTab.STATS,
             selectedStatsTab = statsTab,
             statsCategoryId = null,
@@ -3768,7 +3771,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         val today = today()
         val startDay = state.monthStartDay.coerceIn(1, 28)
         val (baseCycleStart, baseCycleEnd) = billingMonthBounds(today, startDay)
-        val effectiveRange = if (state.selectedTab == WalletTab.HOME) TimeRange.THIS_MONTH else state.selectedRange
+        val effectiveRange = if (state.selectedTab == WalletTab.HOME) HOME_RANGE else state.selectedRange
         val offset = if (state.selectedTab == WalletTab.HOME) 0 else state.periodOffset
         val shortFmt = DatePattern("d MMM")
         val shortYearFmt = DatePattern("d MMM yyyy")
@@ -3998,14 +4001,15 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     page.transactions
                 }
 
-                val splitsByBookingId = buildMap<Long, List<TransactionSplit>> {
-                    for (b in tagFiltered) {
+                fun loadSplits(bookings: List<Booking>) = buildMap<Long, List<TransactionSplit>> {
+                    for (b in bookings) {
                         if (b.splitCount > 0u) {
                             val s = runCatching { v.listTransactionSplits(b.id) }.getOrDefault(emptyList())
                             if (s.isNotEmpty()) put(b.id, s)
                         }
                     }
                 }
+                val splitsByBookingId = loadSplits(tagFiltered)
 
                 val hasCategoryFilters = state.filterIncludeCategoryIds.isNotEmpty() || state.filterExcludeCategoryIds.isNotEmpty()
                 val filteredBookings = if (hasCategoryFilters) {
@@ -4039,10 +4043,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
 
                 // Expand split bookings into synthetic per-part bookings (excluding transfer split parts
                 // and respecting include/exclude category filters) so every chart adds up 1:1.
-                val effectiveNonTransferCurrent = buildList<Booking> {
-                    for (b in filteredBookings) {
+                fun withoutTransfers(bookings: List<Booking>, splits: Map<Long, List<TransactionSplit>>) = buildList<Booking> {
+                    for (b in bookings) {
                         if (isNeutralTransfer(b)) continue
-                        val parts = splitsByBookingId[b.id]
+                        val parts = splits[b.id]
                         if (!parts.isNullOrEmpty()) {
                             for (sp in parts) {
                                 if (sp.uuid in splitTransferLinksByUuid || sp.note.startsWith("⇄")) continue
@@ -4059,11 +4063,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                                     ),
                                 )
                             }
-                        } else {
+                        } else if (!hasCategoryFilters || matchesCategoryFilters(b.categoryId, state.filterIncludeCategoryIds, state.filterExcludeCategoryIds, catById)) {
                             add(b)
                         }
                     }
                 }
+                val effectiveNonTransferCurrent = withoutTransfers(filteredBookings, splitsByBookingId)
 
                 // Roll spending up to top-level parent categories (split-aware, 3+ levels, excluding transfers)
                 val spendingMap = mutableMapOf<Long?, MutableList<Booking>>()
@@ -4162,14 +4167,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 )
                 val periodComparison = computePeriodComparison(
                     currentBookings = nonTransferCurrent,
-                    previousBookings = prevPage.transactions
-                        .filter(::matchesTagFilters)
-                        .filter { !hasCategoryFilters || matchesCategoryFilters(it.categoryId, state.filterIncludeCategoryIds, state.filterExcludeCategoryIds, catById) }
-                        .filterNot(::isNeutralTransfer),
-                    lastYearBookings = lastYearPage.transactions
-                        .filter(::matchesTagFilters)
-                        .filter { !hasCategoryFilters || matchesCategoryFilters(it.categoryId, state.filterIncludeCategoryIds, state.filterExcludeCategoryIds, catById) }
-                        .filterNot(::isNeutralTransfer),
+                    previousBookings = prevPage.transactions.filter(::matchesTagFilters).let { withoutTransfers(it, loadSplits(it)) },
+                    lastYearBookings = lastYearPage.transactions.filter(::matchesTagFilters).let { withoutTransfers(it, loadSplits(it)) },
                     curStart = curStart,
                     prevStart = prevStart,
                     lastYearStart = lastYearStart,
@@ -4600,6 +4599,9 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             // so Balance Trend & Statistics include closed accounts' historical balances until excluded.
             allAccounts.filter { it.includeInTotal }.map { it.id }
         }
+
+        /** Rolling, so home says as much on the 1st as at the end of a month. */
+        val HOME_RANGE = TimeRange.DAYS_30
 
         internal fun billingMonthBounds(today: LocalDate, startDay: Int): Pair<LocalDate, LocalDate> {
             val day = startDay.coerceIn(1, 28)

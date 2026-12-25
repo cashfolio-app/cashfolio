@@ -3,6 +3,10 @@ package de.girocrab.wallet
 import de.girocrab.wallet.core.ManualBookingSetup
 import de.girocrab.wallet.core.WalletCore
 import de.girocrab.wallet.core.Vault
+import de.girocrab.wallet.core.TransactionSplitInput
+import de.girocrab.wallet.model.StatsTab
+import de.girocrab.wallet.model.TimeRange
+import de.girocrab.wallet.model.WalletTab
 import kotlin.test.assertTrue
 import kotlin.math.abs
 import de.girocrab.wallet.model.WalletViewModel
@@ -220,6 +224,41 @@ class IosAppTest {
         assertEquals(900L, match("2026-03-17"))
         assertNull(match("2026-03-18"))
         assertNull(match("2026-03-09", "2026-03-11"))
+    }
+
+    @Test
+    fun homeComparesTheLast30DaysWithThe30Before() {
+        val v = seededVault()
+        val today = java.time.LocalDate.now()
+        val account = v.createOfflineAccount("Nur Test", AccountKind.CHECKING, "EUR", 0)
+        fun spend(daysAgo: Long, cents: Long) =
+            v.saveManualBooking(account, null, ManualBookingSetup(today.minusDays(daysAgo).toString(), -cents, "Laden", "Einkauf", null, ""))
+        spend(0, 1_000)
+        spend(29, 2_000) // last day that still counts as now
+        val split = spend(30, 10_000) // first day before
+        spend(59, 500)
+        spend(60, 99_900) // neither
+        v.setTransactionSplits(split, listOf(TransactionSplitInput(null, null, -4_000, ""), TransactionSplitInput(null, null, -6_000, "⇄ Sparen")))
+
+        val vm = WalletViewModel(platform)
+        fun waitFor(what: () -> Boolean) {
+            val end = System.currentTimeMillis() + 15_000
+            while (!what() && System.currentTimeMillis() < end) Thread.sleep(20)
+            assertTrue(what())
+        }
+        waitFor { !vm.uiState.value.isLoading }
+        vm.selectSingleAccount(account)
+        waitFor { vm.uiState.value.periodExpenseCents == 3_000L }
+        val home = vm.uiState.value
+        assertEquals(4_500L, home.periodComparison.expenses.previousTotalCents, "the part moved to savings is no spending")
+
+        vm.selectRange(TimeRange.THIS_YEAR)
+        vm.openStatsTab(StatsTab.SPENDING)
+        assertEquals(TimeRange.DAYS_30, vm.uiState.value.selectedRange, "statistics open with the days shown on home")
+        waitFor { vm.uiState.value.selectedTab == WalletTab.STATS && vm.uiState.value.activePeriodLabel == home.activePeriodLabel }
+        assertEquals(3_000L, vm.uiState.value.periodExpenseCents)
+        vm.goBack()
+        assertEquals(TimeRange.THIS_YEAR, vm.uiState.value.selectedRange)
     }
 
     /** Renders every main screen in full length for a design review: build/ios-style/review-*.png */
