@@ -26,7 +26,9 @@ import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.girocrab.wallet.core.Account
+import de.girocrab.wallet.core.BankConnection
 import de.girocrab.wallet.core.Booking
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.TransactionSplit
@@ -66,6 +70,7 @@ import de.girocrab.wallet.model.label
 import de.girocrab.wallet.model.recordLabel
 import de.girocrab.wallet.platform.nowMillis
 import de.girocrab.wallet.platform.tr
+import de.girocrab.wallet.sync.AutoSyncStatus
 import de.girocrab.wallet.ui.components.ComparisonBefore
 import de.girocrab.wallet.ui.components.ComparisonNow
 import de.girocrab.wallet.ui.components.ComparisonYearAgo
@@ -77,6 +82,7 @@ import de.girocrab.wallet.ui.components.categoryIcon
 import de.girocrab.wallet.ui.components.formatMoney
 import de.girocrab.wallet.ui.components.formatShortDate
 import de.girocrab.wallet.ui.components.parseHexColor
+import de.girocrab.wallet.ui.theme.WalletAmber
 import de.girocrab.wallet.ui.theme.WalletEmerald
 import de.girocrab.wallet.ui.theme.WalletExpenseRed
 import de.girocrab.wallet.ui.theme.WalletIncomeGreen
@@ -97,6 +103,8 @@ fun HomeScreen(
     onCategoryIconClick: (Booking) -> Unit,
     onEditAccountClick: (Account) -> Unit,
     onManageAccountsClick: () -> Unit,
+    onFixBackup: () -> Unit,
+    onSyncBank: (BankConnection) -> Unit,
     onRefreshPrices: () -> Unit,
     onOpenPortfolio: (Account) -> Unit,
 ) {
@@ -105,6 +113,28 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val waitingBank = state.bankWaitingForUser(nowMillis() / 1000L)
+        if (waitingBank != null) {
+            item {
+                NoticeCard(
+                    icon = Icons.Rounded.Key,
+                    title = tr("${waitingBank.displayName} needs you", "${waitingBank.displayName} braucht dich"),
+                    text = tr("Tap to get new bookings. You may have to approve it.", "Tippe, um neue Buchungen zu holen. Vielleicht musst du das freigeben."),
+                    onClick = { onSyncBank(waitingBank) },
+                )
+            }
+        }
+        if (state.autoBackup?.overdue == true) {
+            item {
+                NoticeCard(
+                    icon = Icons.Rounded.CloudOff,
+                    title = tr("Your backup is not working", "Dein Backup klappt nicht"),
+                    text = tr("Tap to choose the folder again in the settings.", "Tippe, um den Ordner in den Einstellungen neu zu wählen."),
+                    onClick = onFixBackup,
+                )
+            }
+        }
+
         // Accounts come first: they filter everything below and must not move when tapped
         item {
             AccountsCard(
@@ -555,6 +585,35 @@ private fun AccountCard(
         )
         if (hint != null) {
             Text(hint, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The first bank that gets no new bookings until the user does something. */
+internal fun WalletUiState.bankWaitingForUser(nowUnix: Long): BankConnection? = bankConnections.firstOrNull {
+    !it.allAccountsArchived && when (autoSyncStatus[it.id]) {
+        AutoSyncStatus.NEEDS_USER -> true
+        // Every time would be too much for a bank that always asks
+        AutoSyncStatus.MANUAL_ONLY -> nowUnix - (it.lastSyncUnix ?: 0L) > 3 * 86_400L
+        else -> false
+    }
+}
+
+@Composable
+private fun NoticeCard(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = WalletAmber.copy(alpha = 0.16f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = WalletAmber)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

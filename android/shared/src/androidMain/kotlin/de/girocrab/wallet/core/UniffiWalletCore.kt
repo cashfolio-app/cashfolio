@@ -34,6 +34,9 @@ private class UniffiVault(private val inner: uniffi.girocrab_core.Vault) : Vault
     override suspend fun beginEnableBankingEnrollment(aspsp: String, country: String, displayName: String, label: String, applicationId: String?, privateKeyPem: String?, historyRange: HistoryRange?): EnableBankingEnrollment =
         coreCall { UniffiEnableBankingEnrollment(inner.beginEnableBankingEnrollment(aspsp, country, displayName, label, applicationId, privateKeyPem, historyRange?.toCore())) }
 
+    override fun beginQuietSync(connectionId: Long, secret: String, demo: Boolean): SyncSession =
+        coreCall { UniffiSyncSession(inner.beginQuietSync(connectionId, secret, demo)) }
+
     override fun beginSync(connectionId: Long, secret: String, demo: Boolean): SyncSession =
         coreCall { UniffiSyncSession(inner.beginSync(connectionId, secret, demo)) }
 

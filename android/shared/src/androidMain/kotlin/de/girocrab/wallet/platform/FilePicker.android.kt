@@ -71,5 +71,17 @@ actual fun rememberFileSaver(onResult: (Result<Unit>?) -> Unit): FileSaver {
     }
 }
 
+@Composable
+actual fun rememberFolderPicker(onResult: (folder: String) -> Unit): FilePicker {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // Without this the access ends with the app
+        context.contentResolver.takePersistableUriPermission(uri, FOLDER_ACCESS)
+        onResult(uri.toString())
+    }
+    return FilePicker { launcher.launch(null) }
+}
+
 actual fun decodeImage(bytes: ByteArray): ImageBitmap? =
     runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()

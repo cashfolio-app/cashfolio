@@ -94,6 +94,7 @@ import de.girocrab.wallet.platform.localDateTime
 import de.girocrab.wallet.platform.rememberBankPageOpener
 import de.girocrab.wallet.platform.rememberFilePicker
 import de.girocrab.wallet.platform.tr
+import de.girocrab.wallet.sync.AutoSyncStatus
 import de.girocrab.wallet.sync.BankDiscoveryResolver
 import de.girocrab.wallet.sync.BankSyncState
 import de.girocrab.wallet.sync.PreferredSyncProtocol
@@ -167,7 +168,7 @@ fun BankSyncSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = tr("Your phone talks to your bank directly", "Dein Handy spricht direkt mit deiner Bank"),
+                        text = tr("Syncs up to three times a day", "Bis zu dreimal am Tag von allein"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -231,6 +232,7 @@ fun BankSyncSheet(
                     state.bankConnections.forEach { conn ->
                         BankConnectionCard(
                             connection = conn,
+                            status = state.autoSyncStatus[conn.id],
                             isSyncBusy = syncActive,
                             confirmingDelete = confirmDeleteId == conn.id,
                             onSync = { onStartSync(conn.id, null, false) },
@@ -369,6 +371,7 @@ private fun FilledSyncAllButton(onClick: () -> Unit) {
 @Composable
 private fun BankConnectionCard(
     connection: BankConnection,
+    status: AutoSyncStatus?,
     isSyncBusy: Boolean,
     confirmingDelete: Boolean,
     onSync: () -> Unit,
@@ -431,6 +434,14 @@ private fun BankConnectionCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val hint = when (status) {
+                        AutoSyncStatus.NEEDS_USER -> tr("Sync once, then it runs by itself", "Einmal abrufen, dann läuft es von allein")
+                        AutoSyncStatus.MANUAL_ONLY -> tr("Needs you every time", "Braucht dich jedes Mal")
+                        else -> null
+                    }
+                    if (hint != null) {
+                        Text(hint, style = MaterialTheme.typography.labelSmall, color = WalletAmber, fontWeight = FontWeight.Medium)
+                    }
                 }
 
                 IconButton(

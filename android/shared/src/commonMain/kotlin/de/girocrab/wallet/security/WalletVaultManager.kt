@@ -40,6 +40,8 @@ class WalletVaultManager(private val platform: AppPlatform) {
         get() = VaultMode.PERSONAL
         set(value) = prefs.putString(KEY_ACTIVE_MODE, value.name)
 
+    val hasPersonalVault: Boolean get() = files.size(vaultName(VaultMode.PERSONAL)) > 0L
+
     suspend fun openVault(mode: VaultMode): Vault = vaultLock.withLock { openLocked(mode) }
 
     suspend fun resetDemoVault(): Vault = vaultLock.withLock {

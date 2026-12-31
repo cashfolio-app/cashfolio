@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -143,6 +142,8 @@ class StoreScreenshotsTest {
                             onCategoryIconClick = {},
                             onEditAccountClick = {},
                             onManageAccountsClick = {},
+                            onFixBackup = {},
+                            onSyncBank = {},
                             onRefreshPrices = {},
                             onOpenPortfolio = {},
                         )
@@ -219,6 +220,8 @@ class StoreScreenshotsTest {
                             onCategoryIconClick = {},
                             onEditAccountClick = {},
                             onManageAccountsClick = {},
+                            onFixBackup = {},
+                            onSyncBank = {},
                             onRefreshPrices = {},
                             onOpenPortfolio = {},
                         )
@@ -308,15 +311,6 @@ private fun MockWalletAppShell(
                     )
                 },
                 actions = {
-                    if (state.selectedTab == WalletTab.HOME || state.selectedTab == WalletTab.RECORDS) {
-                        IconButton(onClick = {}) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = "Bank Sync",
-                                tint = WalletEmerald,
-                            )
-                        }
-                    }
                     IconButton(onClick = {}) {
                         Icon(
                             imageVector = Icons.Rounded.Visibility,

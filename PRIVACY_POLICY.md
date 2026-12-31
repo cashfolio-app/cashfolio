@@ -30,17 +30,19 @@ All financial data you create, import, or sync in CashFolio — including accoun
 
 ---
 
-## 3. User-Initiated Network Connections
+## 3. Network Connections
 
-CashFolio operates offline by default. Network requests are made **only when you explicitly trigger a feature** that requires external data, directly from your device to the respective third-party endpoint without any intermediary CashFolio server:
+CashFolio operates offline by default. Network requests are made **only for features you have set up or trigger yourself**, directly from your device to the respective third-party endpoint without any intermediary CashFolio server:
 
 1. **Direct Bank Sync (FinTS 3.0 & Enable Banking PSD2)**
-   - When you configure a bank connection and trigger a sync, CashFolio connects directly from your device to your bank's FinTS 3.0 server or to the Enable Banking PSD2 gateway that you authorize.
+   - Once you have connected a bank, CashFolio fetches new bookings by itself, up to three times a day, and whenever you start a sync. On Android this also happens in the background while the app is closed. It connects directly from your device to your bank's FinTS 3.0 server or to the Enable Banking PSD2 gateway that you authorize. Remove the bank connection to stop this.
    - Banking credentials, PINs/TANs, and PSD2 tokens are never sent to the CashFolio developer. Any locally retained session tokens or bank connection metadata are stored inside your encrypted on-device vault.
 2. **Investment Market Quotes (Yahoo Finance & OpenFIGI)**
-   - When you refresh ETF/stock prices or look up a security, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol, the ISIN or the name you type in**. Exchange rates for other currencies come from Yahoo Finance or frankfurter.app, using **only the currency code and the dates**.
+   - While you use the app with ETFs or stocks in it, prices are refreshed up to three times a day. For this, and when you refresh prices or look up a security yourself, CashFolio queries Yahoo Finance and/or OpenFIGI using **only the public ticker symbol, the ISIN or the name you type in**. Exchange rates for other currencies come from Yahoo Finance or frankfurter.app, using **only the currency code and the dates**.
    - No personal identifiers, account numbers, share quantities, purchase prices, or portfolio totals are ever transmitted.
-3. **One-Time Migration from Wallet by BudgetBakers (Optional)**
+3. **Daily Backup (Optional, Android)**
+   - If you turn it on, CashFolio writes an encrypted copy of your vault once a day to the folder you choose. If that folder belongs to a cloud app such as Nextcloud, that app uploads the file. Only your backup password opens it; the password is stored inside your encrypted vault and is never sent anywhere.
+4. **One-Time Migration from Wallet by BudgetBakers (Optional)**
    - CashFolio is an independent app and not affiliated with BudgetBakers.
    - If you choose the API import option, you paste a BudgetBakers API token to download your accounts and transactions directly from BudgetBakers to your device.
    - The API token is used **solely in memory for that one-time import and is never saved** to disk, preferences, logs, or the vault.
@@ -52,7 +54,8 @@ CashFolio operates offline by default. Network requests are made **only when you
 
 CashFolio requests only the minimum permissions required for its features:
 
-- **Internet (`INTERNET`)** — Used exclusively for the user-initiated direct connections listed in Section 3.
+- **Internet (`INTERNET`)** — Used exclusively for the direct connections listed in Section 3.
+- **Background sync (`ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`)** — Added by Android's WorkManager so the automatic bank sync can wait for a connection and survive a restart of the phone. CashFolio starts no foreground service.
 - **Biometrics (`USE_BIOMETRIC`)** — Optional local biometric unlock for your encrypted vault; biometric data is handled entirely by Android and never accessed by CashFolio.
 - **Face ID (iOS)** — Optional app lock; face data is handled entirely by iOS and never accessed by CashFolio.
 

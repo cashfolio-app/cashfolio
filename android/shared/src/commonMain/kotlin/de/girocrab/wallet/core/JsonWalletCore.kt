@@ -64,6 +64,13 @@ private class JsonVault(private val transport: CoreTransport, private val handle
             arg("history_range", historyRange)
         }.decode())
 
+    override fun beginQuietSync(connectionId: Long, secret: String, demo: Boolean): SyncSession =
+        JsonSyncSession(transport, transport.request(handle, "vault.begin_quiet_sync") {
+            arg("connection_id", connectionId)
+            arg("secret", secret)
+            arg("demo", demo)
+        }.decode())
+
     override fun beginSync(connectionId: Long, secret: String, demo: Boolean): SyncSession =
         JsonSyncSession(transport, transport.request(handle, "vault.begin_sync") {
             arg("connection_id", connectionId)

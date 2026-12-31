@@ -18,7 +18,7 @@ KT = "kotlin/de/girocrab/wallet/core"
 
 METHODS = {
     "Vault": """addBankConnection addBankConnectionWithBankCode addFintsConnection
-        beginEnableBankingEnrollment beginSync cashflowByPeriod correctOfflineBalance createCategory
+        beginEnableBankingEnrollment beginQuietSync beginSync cashflowByPeriod correctOfflineBalance createCategory
         createOfflineAccount createTag deleteAccount deleteBankConnection deleteBookings deleteCategory
         deleteFilterTemplate deleteSplitTransferLinksForBookings deleteTag deleteTransferPairsForBookings
         deleteWalletBudget dismissPossibleDuplicate getSetting importMoneymoneyData listAccounts

@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -50,7 +49,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.girocrab.wallet.core.Account
 import de.girocrab.wallet.core.Booking
@@ -90,6 +92,8 @@ import de.girocrab.wallet.ui.screens.WalletMigrationSheet
 import de.girocrab.wallet.ui.screens.WelcomeOnboardingDialog
 import de.girocrab.wallet.ui.theme.GiroWalletTheme
 import de.girocrab.wallet.ui.theme.WalletEmerald
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,6 +145,17 @@ fun WalletApp(platform: AppPlatform, host: AppHost, callbackUrls: CallbackUrls) 
             val callbackUrl by callbackUrls.url.collectAsStateWithLifecycle()
 
             LaunchedEffect(Unit) { vm.useCurrentLanguage() }
+
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lifecycle, state.isLoading) {
+                if (state.isLoading) return@LaunchedEffect
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        vm.autoSync()
+                        delay(15.minutes)
+                    }
+                }
+            }
 
             LaunchedEffect(callbackUrl) {
                 val url = callbackUrl ?: return@LaunchedEffect
@@ -265,15 +280,6 @@ private fun WalletAppShell(vm: WalletViewModel) {
                     )
                 },
                 actions = {
-                    if (state.selectedTab == WalletTab.HOME || state.selectedTab == WalletTab.RECORDS) {
-                        IconButton(onClick = { showBankSync = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = tr("Bank Sync", "Konten abrufen"),
-                                tint = WalletEmerald,
-                            )
-                        }
-                    }
                     IconButton(onClick = { vm.togglePrivacyMode() }) {
                         Icon(
                             imageVector = if (state.privacyMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -383,6 +389,11 @@ private fun WalletAppShell(vm: WalletViewModel) {
                             onCategoryIconClick = { quickCategoryBooking = it },
                             onEditAccountClick = { editingAccount = it },
                             onManageAccountsClick = { showAllAccounts = true },
+                            onFixBackup = { showPrivacySettings = true },
+                            onSyncBank = {
+                                showBankSync = true
+                                vm.startSync(it.id)
+                            },
                             onRefreshPrices = { vm.refreshPortfolioPrices() },
                             onOpenPortfolio = { portfolioAccount = it },
                         )
@@ -642,6 +653,8 @@ private fun WalletAppShell(vm: WalletViewModel) {
             onSetMonthStartDay = vm::setMonthStartDay,
             onExportBackup = vm::exportEncryptedBackup,
             onRestoreBackup = vm::restoreEncryptedBackup,
+            onStartAutoBackup = vm::startAutoBackup,
+            onStopAutoBackup = vm::stopAutoBackup,
             onOpenBankSync = { showBankSync = true },
             onOpenWalletMigration = {
                 showWalletMigration = true

@@ -23,6 +23,7 @@ class MainActivity : FragmentActivity(), AppHost {
         super.onCreate(savedInstanceState)
         if (BuildConfig.DEBUG) DebugLog.sink = { tag, message -> Log.d(tag, message) }
         offerCallback(intent)
+        AutoSyncWorker.schedule(this)
         enableEdgeToEdge()
         val platform = androidPlatform(applicationContext)
         setContent { WalletApp(platform = platform, host = this, callbackUrls = callbackUrls) }

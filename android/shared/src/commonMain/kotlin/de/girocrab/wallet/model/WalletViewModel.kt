@@ -37,6 +37,7 @@ import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.SecuritySearchHit
 import de.girocrab.wallet.investments.TrackedPosition
 import de.girocrab.wallet.platform.DatePattern
+import de.girocrab.wallet.platform.DebugLog
 import de.girocrab.wallet.platform.daysBetween
 import de.girocrab.wallet.platform.format
 import de.girocrab.wallet.platform.formatDecimal
@@ -58,6 +59,8 @@ import de.girocrab.wallet.platform.today
 import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.platform.withDayOfMonth
 import de.girocrab.wallet.security.WalletVaultManager
+import de.girocrab.wallet.sync.AutoBackup
+import de.girocrab.wallet.sync.AutoSync
 import de.girocrab.wallet.sync.BankSyncState
 import de.girocrab.wallet.sync.Psd2UiState
 import de.girocrab.wallet.sync.formatCoreError
@@ -1267,7 +1270,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     /** True the first time a symbol is added. */
     private fun markHistoryFetched(symbol: String): Boolean = symbol !in etfHistFetchedSymbols.getAndUpdate { it + symbol }
 
-    fun refreshPortfolioPrices(accountId: Long? = null) {
+    /** [quiet] says nothing: the user did not ask for it. */
+    fun refreshPortfolioPrices(accountId: Long? = null, quiet: Boolean = false) {
         val all = _uiState.value.trackedPositions
         val targets = if (accountId != null) all.filter { it.accountId == accountId } else all
         val tradeSymbols = _uiState.value.portfolioTrades
@@ -1289,7 +1293,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 }
             }
             if (quotes.isEmpty() && histBySym.isEmpty()) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("Could not fetch live prices", "Aktuelle Kurse konnten nicht geladen werden")) }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = if (quiet) it.snackbarMessage else tr("Could not fetch live prices", "Aktuelle Kurse konnten nicht geladen werden")) }
                 return@launch
             }
             try {
@@ -1323,12 +1327,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update {
                     it.copy(
                         isRefreshingPrices = false,
-                        snackbarMessage = tr("Updated ${quotes.size} live quote${if (quotes.size == 1) "" else "s"} & history", "${quotes.size} ${if (quotes.size == 1) "Kurs" else "Kurse"} aktualisiert"),
+                        snackbarMessage = if (quiet) it.snackbarMessage else tr("Updated ${quotes.size} live quote${if (quotes.size == 1) "" else "s"} & history", "${quotes.size} ${if (quotes.size == 1) "Kurs" else "Kurse"} aktualisiert"),
                     )
                 }
                 refreshLocked()
             } catch (e: Exception) {
-                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = tr("Refresh error: ${e.message}", "Aktualisieren fehlgeschlagen: ${e.message}")) }
+                _uiState.update { it.copy(isRefreshingPrices = false, snackbarMessage = if (quiet) it.snackbarMessage else tr("Refresh error: ${e.message}", "Aktualisieren fehlgeschlagen: ${e.message}")) }
             }
         }
     }
@@ -1690,7 +1694,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         }
                         runCatching { CsvImport.reconcileImportedCategories(v) }
                         runCatching { reconcileTransferPairs(v, force = true) }
-                        runCatching { autoCategorizeUncategorizedLocked(v) }
+                        runCatching { AutoCategorizer.categorizeNew(v) }
                         runCatching { v.setSetting(KEY_ONBOARDING_DISMISSED, "1") }
                         tr("Imported $totalImported records across ${multiByAccount.size} accounts", "$totalImported Buchungen in ${multiByAccount.size} Konten importiert") +
                             if (totalDupes > 0) tr(" ($totalDupes duplicates skipped)", " ($totalDupes waren schon vorhanden)") else ""
@@ -1713,7 +1717,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         )
                         runCatching { CsvImport.reconcileImportedCategories(v) }
                         runCatching { reconcileTransferPairs(v, force = true) }
-                        runCatching { autoCategorizeUncategorizedLocked(v) }
+                        runCatching { AutoCategorizer.categorizeNew(v) }
                         if (targetAccountId == null && !customAccountName.isNullOrBlank()) {
                             runCatching { v.renameAccount(imported.accountId, customAccountName.trim()) }
                         }
@@ -1916,7 +1920,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     report(tr("Reconciling categories & transfers…", "Kategorien und Umbuchungen werden zugeordnet …"))
                     runCatching { CsvImport.reconcileImportedCategories(v) }
                     runCatching { reconcileTransferPairs(v, force = true) }
-                    runCatching { autoCategorizeUncategorizedLocked(v) }
+                    runCatching { AutoCategorizer.categorizeNew(v) }
 
                     // 4. Map bbCategoryId -> localCategoryId and upsert budgets
                     if (bbBudgets.isNotEmpty()) {
@@ -3052,8 +3056,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                vaultMutex.withLock {
-                    val v = vault ?: return@withLock
+                val added = vaultMutex.withLock {
+                    val v = vault ?: return@withLock null
                     val connId = when {
                         cleanUrl.isNotBlank() && cleanBlz.length == 8 -> v.addFintsConnection(
                             blz = cleanBlz,
@@ -3077,9 +3081,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     if (!pin.isNullOrBlank()) {
                         v.setConnectionPin(connId, pin.trim())
                     }
+                    connId
                 }
                 _uiState.update { it.copy(snackbarMessage = tr("FinTS bank \"$cleanName\" added", "„$cleanName“ hinzugefügt")) }
                 refreshLocked()
+                // The first sync needs the user, all others run by themselves
+                if (added != null) startSync(added)
             } catch (e: Exception) {
                 _uiState.update { it.copy(snackbarMessage = tr("Could not add FinTS bank: ${formatCoreError(e)}", "Bank konnte nicht hinzugefügt werden: ${formatCoreError(e)}")) }
             }
@@ -3102,6 +3109,33 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 _uiState.update { it.copy(snackbarMessage = tr("Could not delete connection: ${formatCoreError(e)}", "Bankverbindung konnte nicht entfernt werden: ${formatCoreError(e)}")) }
             }
         }
+    }
+
+    // --- Automatic sync --------------------------------------------------------------------------
+
+    private var seenAutoSyncs = AutoSync.finishedSyncs
+
+    /** Fetches what is due. Called again and again while the app is on screen. */
+    suspend fun autoSync() = withContext(Dispatchers.IO) {
+        val v = vaultMutex.withLock { vault } ?: return@withContext
+        try {
+            val pricesFrom = _uiState.value.trackedPositions.maxOfOrNull { it.updatedUnix }
+            if (pricesFrom != null && pricesFrom < AutoSync.lastTime(nowMillis() / 1000L) && !_uiState.value.isRefreshingPrices) {
+                refreshPortfolioPrices(quiet = true)
+            }
+            AutoSync.run(v, demo = _uiState.value.vaultMode == WalletVaultManager.VaultMode.DEMO)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.sink?.invoke("AutoSync", e.message ?: "failed")
+        }
+        // Also true after a sync in the background while the app was not on screen
+        if (seenAutoSyncs != AutoSync.finishedSyncs) {
+            seenAutoSyncs = AutoSync.finishedSyncs
+            vaultMutex.withLock { vault?.let { runCatching { AutoCategorizer.categorizeNew(it) } } }
+        }
+        AutoBackup.run(v, platform)
+        refreshLocked()
     }
 
     // --- Interactive Bank Sync (FinTS & PSD2) ----------------------------------------------------
@@ -3134,6 +3168,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     private fun launchSingleConnectionSync(connectionId: Long, pin: String?, savePin: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             closeActiveSyncSession()
+            AutoSync.userIsSyncing = true
             val conn = _uiState.value.bankConnections.firstOrNull { it.id == connectionId }
             val bankName = conn?.displayName ?: "Bank"
             val isDemo = _uiState.value.vaultMode == WalletVaultManager.VaultMode.DEMO
@@ -3149,10 +3184,14 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             }
 
             try {
+                AutoSync.awaitIdle()
+                // Cancelled while it waited
+                if (_uiState.value.bankSyncState is BankSyncState.Idle) return@launch
                 val session = vaultMutex.withLock {
                     val v = vault ?: throw IllegalStateException(tr("Vault is not open", "Deine Daten sind noch gesperrt"))
                     if (savePin && !pin.isNullOrBlank()) {
                         v.setConnectionPin(connectionId, pin.trim())
+                        AutoSync.pinSaved(v, connectionId)
                     }
                     v.beginSync(connectionId, pin?.trim() ?: "", isDemo)
                 }
@@ -3321,6 +3360,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         val session = activeSyncSession
         activeSyncSession = null
         activeSyncConnectionId = null
+        AutoSync.userIsSyncing = false
         _uiState.update { it.copy(bankSyncState = BankSyncState.Idle) }
         if (session != null) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -3389,7 +3429,10 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 aggregateSummary = merged
                 aggregateSyncedCount += 1
                 vaultMutex.withLock {
-                    vault?.let { v -> runCatching { autoCategorizeUncategorizedLocked(v) } }
+                    vault?.let { v ->
+                        runCatching { AutoSync.resume(v, connectionId) }
+                        runCatching { AutoCategorizer.categorizeNew(v) }
+                    }
                 }
                 refreshLocked()
 
@@ -3455,6 +3498,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         val s = activeSyncSession
         activeSyncSession = null
         activeSyncConnectionId = null
+        AutoSync.userIsSyncing = false
         if (s != null) {
             runCatching { s.close() }
         }
@@ -3650,7 +3694,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 state.copy(psd2State = state.psd2State.copy(isEnrolling = true, error = null))
             }
             try {
-                enrollment.finish(trimmed)
+                val connectionId = enrollment.finish(trimmed)
                 val bankName = _uiState.value.psd2State.enrollmentBankName ?: tr("PSD2 Bank", "PSD2-Bank")
                 closeActivePsd2Enrollment()
                 _uiState.update { state ->
@@ -3666,6 +3710,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                     )
                 }
                 refreshLocked()
+                startSync(connectionId)
             } catch (e: Exception) {
                 _uiState.update { state ->
                     state.copy(
@@ -3709,8 +3754,8 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
     }
 
     fun exportEncryptedBackup(password: String, onBytesReady: ((ByteArray) -> Unit)? = null) {
-        if (password.length < 6) {
-            _uiState.update { it.copy(snackbarMessage = tr("Password must be at least 6 characters", "Das Passwort braucht mindestens 6 Zeichen")) }
+        if (password.length < 8) {
+            _uiState.update { it.copy(snackbarMessage = tr("Password must be at least 8 characters", "Das Passwort braucht mindestens 8 Zeichen")) }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -3736,6 +3781,30 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
             } catch (e: Exception) {
                 _uiState.update { it.copy(snackbarMessage = tr("Backup failed: ${e.message}", "Backup fehlgeschlagen: ${e.message}")) }
             }
+        }
+    }
+
+    /** Turns the daily backup on, but only if the first one works. [onDone] gets the error or null. */
+    fun startAutoBackup(folder: String, password: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val error = try {
+                val v = vaultMutex.withLock { vault } ?: error("Vault not open")
+                AutoBackup.start(v, platform, folder, password)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: e::class.simpleName.orEmpty()
+            }
+            refreshLocked()
+            withContext(Dispatchers.Main) { onDone(error) }
+        }
+    }
+
+    fun stopAutoBackup() {
+        viewModelScope.launch(Dispatchers.IO) {
+            vaultMutex.withLock { vault }?.let { AutoBackup.stop(it, platform) }
+            refreshLocked()
         }
     }
 
@@ -4289,6 +4358,7 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                 val tags = allTags.filter { !it.archived }
                 val archivedTags = allTags.filter { it.archived }
                 val connections = v.listBankConnections()
+                val autoSyncStatus = connections.associate { it.id to AutoSync.status(v, it) }
                 val possibleDuplicates = runCatching { v.possibleDuplicates() }.getOrDefault(emptyList())
                 val ebAppId = v.getSetting(KEY_ENABLE_BANKING_APP_ID).orEmpty()
                 val ebHasKey = !v.getSetting(KEY_ENABLE_BANKING_PRIVATE_KEY).isNullOrBlank()
@@ -4398,6 +4468,9 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
                         tags = tags,
                         archivedTags = archivedTags,
                         bankConnections = connections,
+                        autoSyncStatus = autoSyncStatus,
+                        autoBackup = AutoBackup.info(v),
+                        canBackUpAutomatically = platform.backupFolders != null,
                         possibleDuplicates = possibleDuplicates,
                         trackedPositions = trackedPositions,
                         portfolioTrades = portfolioTrades,
@@ -4421,52 +4494,12 @@ class WalletViewModel(private val platform: AppPlatform) : ViewModel() {
         }
     }
 
-    private fun autoCategorizeUncategorizedLocked(v: Vault): Int {
-        val allBookings = v.listTransactions(
-            BookingFilter(
-                accountIds = emptyList(),
-                categoryId = null,
-                includeSubcategories = true,
-                uncategorizedOnly = false,
-                search = null,
-                dateFrom = null,
-                dateTo = null,
-                limit = 0u,
-                offset = 0u,
-                scope = BookingScope.ALL,
-                merchantKey = null,
-                direction = BookingDirection.ALL,
-                checked = null,
-                wholeDays = false,
-                withBalances = false,
-                respectInTotal = false,
-                excludeArchivedAccounts = false,
-            ),
-        ).transactions
-        val categories = v.listCategories(null, null)
-        val transferIds = v.listTransferPairs().flatMap { listOf(it.aBookingId, it.bBookingId) }.toSet()
-        val uncategorized = allBookings.filter {
-            !it.checked && it.categoryId == null && it.splitCount == 0u && it.id !in transferIds
-        }
-        if (uncategorized.isEmpty()) return 0
-        val history = allBookings.filter { it.categoryId != null && it.id !in transferIds }
-        val suggestions = AutoCategorizer.suggestCategories(uncategorized, history, categories)
-        var count = 0
-        for ((bookingId, catId) in suggestions) {
-            runCatching {
-                v.setTransactionCategory(bookingId, catId)
-                count++
-            }
-        }
-        return count
-    }
-
     fun runAutoCategorizeNow(onDone: (String) -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val count = vaultMutex.withLock {
                     val v = vault ?: return@withLock 0
-                    autoCategorizeUncategorizedLocked(v)
+                    AutoCategorizer.categorizeNew(v)
                 }
                 val msg = if (count > 0) {
                     tr("Auto-categorized $count transaction${if (count == 1) "" else "s"}", "$count ${if (count == 1) "Buchung" else "Buchungen"} zugeordnet")

@@ -16,6 +16,8 @@ import de.girocrab.wallet.investments.PortfolioTrade
 import de.girocrab.wallet.investments.TrackedPosition
 import de.girocrab.wallet.platform.tr
 import de.girocrab.wallet.security.WalletVaultManager
+import de.girocrab.wallet.sync.AutoBackupInfo
+import de.girocrab.wallet.sync.AutoSyncStatus
 import de.girocrab.wallet.sync.BankSyncState
 import de.girocrab.wallet.sync.Psd2UiState
 import kotlinx.datetime.Month
@@ -341,6 +343,10 @@ data class WalletUiState(
     val tags: List<Tag> = emptyList(),
     val archivedTags: List<Tag> = emptyList(),
     val bankConnections: List<BankConnection> = emptyList(),
+    /** Null while it is off. */
+    val autoBackup: AutoBackupInfo? = null,
+    val canBackUpAutomatically: Boolean = false,
+    val autoSyncStatus: Map<Long, AutoSyncStatus> = emptyMap(),
     val possibleDuplicates: List<PossibleDuplicate> = emptyList(),
     val trackedPositions: List<TrackedPosition> = emptyList(),
     val portfolioTrades: List<PortfolioTrade> = emptyList(),

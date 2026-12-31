@@ -2,8 +2,12 @@ package de.girocrab.wallet.model
 
 import de.girocrab.wallet.platform.putIfMissing
 import de.girocrab.wallet.core.Booking
+import de.girocrab.wallet.core.BookingDirection
+import de.girocrab.wallet.core.BookingFilter
+import de.girocrab.wallet.core.BookingScope
 import de.girocrab.wallet.core.Category
 import de.girocrab.wallet.core.CategoryRole
+import de.girocrab.wallet.core.Vault
 
 /**
  * Suggests categories for new records, entirely on the device:
@@ -18,6 +22,47 @@ import de.girocrab.wallet.core.CategoryRole
  * can swipe to confirm or tap the category icon to override.
  */
 object AutoCategorizer {
+
+    /** Gives every record without a category the suggested one. Returns how many got one. */
+    fun categorizeNew(v: Vault): Int {
+        val allBookings = v.listTransactions(
+            BookingFilter(
+                accountIds = emptyList(),
+                categoryId = null,
+                includeSubcategories = true,
+                uncategorizedOnly = false,
+                search = null,
+                dateFrom = null,
+                dateTo = null,
+                limit = 0u,
+                offset = 0u,
+                scope = BookingScope.ALL,
+                merchantKey = null,
+                direction = BookingDirection.ALL,
+                checked = null,
+                wholeDays = false,
+                withBalances = false,
+                respectInTotal = false,
+                excludeArchivedAccounts = false,
+            ),
+        ).transactions
+        val categories = v.listCategories(null, null)
+        val transferIds = v.listTransferPairs().flatMap { listOf(it.aBookingId, it.bBookingId) }.toSet()
+        val uncategorized = allBookings.filter {
+            !it.checked && it.categoryId == null && it.splitCount == 0u && it.id !in transferIds
+        }
+        if (uncategorized.isEmpty()) return 0
+        val history = allBookings.filter { it.categoryId != null && it.id !in transferIds }
+        val suggestions = suggestCategories(uncategorized, history, categories)
+        var count = 0
+        for ((bookingId, catId) in suggestions) {
+            runCatching {
+                v.setTransactionCategory(bookingId, catId)
+                count++
+            }
+        }
+        return count
+    }
 
     private val NON_ALNUM_RE = Regex("[^a-z0-9äöüß\\s]")
     private val DIGIT_TOKEN_RE = Regex("\\b\\d+\\b")

@@ -8,6 +8,8 @@ class AppPlatform(
     val files: AppFiles,
     val settings: AppSettings,
     val vaultKeys: VaultKeyStore,
+    /** Null where the app cannot keep access to a folder. */
+    val backupFolders: BackupFolders? = null,
 )
 
 /** Private app storage. Names are plain file names without folders. */
@@ -27,6 +29,19 @@ interface AppFiles {
 
     /** Stores a backup where the app keeps its own copies. */
     fun saveBackup(fileName: String, sourcePath: String)
+}
+
+/** Folders the user picked with [rememberFolderPicker], on the phone or of a cloud app such as Nextcloud. */
+interface BackupFolders {
+    /** Name to show for the folder. */
+    fun name(folder: String): String
+
+    /** Copies the file into the folder and returns an id for [delete]. Throws if it is not complete. */
+    fun write(folder: String, fileName: String, sourcePath: String): String
+    fun delete(file: String)
+
+    /** Gives the access to the folder back. */
+    fun release(folder: String)
 }
 
 /** Small non-sensitive preferences. */

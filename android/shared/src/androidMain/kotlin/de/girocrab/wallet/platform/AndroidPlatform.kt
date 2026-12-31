@@ -1,6 +1,9 @@
 package de.girocrab.wallet.platform
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import de.girocrab.wallet.core.UniffiWalletCore
@@ -14,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 fun androidPlatform(context: Context): AppPlatform {
     val app = context.applicationContext
-    return AppPlatform(UniffiWalletCore(), AndroidFiles(app), AndroidSettings(app), AndroidVaultKeyStore(app))
+    return AppPlatform(UniffiWalletCore(), AndroidFiles(app), AndroidSettings(app), AndroidVaultKeyStore(app), AndroidBackupFolders(app))
 }
 
 private class AndroidFiles(private val context: Context) : AppFiles {
@@ -31,6 +34,40 @@ private class AndroidFiles(private val context: Context) : AppFiles {
         val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "backups").apply { mkdirs() }
         File(sourcePath).copyTo(File(dir, fileName), overwrite = true)
     }
+}
+
+internal const val FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+private class AndroidBackupFolders(private val context: Context) : BackupFolders {
+    private val resolver get() = context.contentResolver
+
+    private fun document(folder: String): Uri = Uri.parse(folder).let {
+        DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it))
+    }
+
+    override fun name(folder: String): String =
+        resolver.query(document(folder), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            .orEmpty()
+
+    override fun write(folder: String, fileName: String, sourcePath: String): String {
+        val file = DocumentsContract.createDocument(resolver, document(folder), "application/octet-stream", fileName)
+            ?: error("Could not create the file")
+        try {
+            val out = resolver.openOutputStream(file) ?: error("Could not open the file")
+            out.use { File(sourcePath).inputStream().use { source -> source.copyTo(it) } }
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, file) }
+            throw e
+        }
+        return file.toString()
+    }
+
+    override fun delete(file: String) {
+        DocumentsContract.deleteDocument(resolver, Uri.parse(file))
+    }
+
+    override fun release(folder: String) = resolver.releasePersistableUriPermission(Uri.parse(folder), FOLDER_ACCESS)
 }
 
 private class AndroidSettings(context: Context) : AppSettings {

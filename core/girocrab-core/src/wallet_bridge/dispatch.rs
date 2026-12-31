@@ -20,6 +20,7 @@ pub(super) fn call(
         "vault.add_bank_connection" => reply(bridge.vault(handle)?.add_bank_connection(arg(args, "connector")?, arg(args, "display_name")?, arg(args, "login_name")?)?),
         "vault.add_bank_connection_with_bank_code" => reply(bridge.vault(handle)?.add_bank_connection_with_bank_code(arg(args, "connector")?, arg(args, "bank_code")?, arg(args, "display_name")?, arg(args, "login_name")?)?),
         "vault.add_fints_connection" => reply(bridge.vault(handle)?.add_fints_connection(arg(args, "blz")?, arg(args, "url")?, arg(args, "display_name")?, arg(args, "login_name")?, arg(args, "tan_medium")?)?),
+        "vault.begin_quiet_sync" => reply(bridge.keep(Handle::SyncSession(bridge.vault(handle)?.begin_quiet_sync(arg(args, "connection_id")?, arg(args, "secret")?, arg(args, "demo")?)?))),
         "vault.begin_sync" => reply(bridge.keep(Handle::SyncSession(bridge.vault(handle)?.begin_sync(arg(args, "connection_id")?, arg(args, "secret")?, arg(args, "demo")?)?))),
         "vault.cashflow_by_period" => reply(bridge.vault(handle)?.cashflow_by_period(arg(args, "granularity")?, arg(args, "count")?, arg(args, "account_ids")?, arg(args, "respect_in_total")?)?),
         "vault.correct_offline_balance" => reply(bridge.vault(handle)?.correct_offline_balance(arg(args, "account_id")?, arg(args, "target_cents")?)?),

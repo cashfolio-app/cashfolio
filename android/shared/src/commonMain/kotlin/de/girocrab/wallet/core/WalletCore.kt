@@ -16,6 +16,7 @@ interface Vault : AutoCloseable {
     fun addBankConnectionWithBankCode(connector: ConnectorKind, bankCode: String, displayName: String, loginName: String): Long
     fun addFintsConnection(blz: String, url: String, displayName: String, loginName: String, tanMedium: String): Long
     suspend fun beginEnableBankingEnrollment(aspsp: String, country: String, displayName: String, label: String, applicationId: String?, privateKeyPem: String?, historyRange: HistoryRange?): EnableBankingEnrollment
+    fun beginQuietSync(connectionId: Long, secret: String, demo: Boolean): SyncSession
     fun beginSync(connectionId: Long, secret: String, demo: Boolean): SyncSession
     fun cashflowByPeriod(granularity: PeriodGranularity, count: UInt, accountIds: List<Long>? = null, respectInTotal: Boolean = false): List<PeriodCashflow>
     fun correctOfflineBalance(accountId: Long, targetCents: Long): Long?

@@ -100,5 +100,9 @@ actual fun rememberFileSaver(onResult: (Result<Unit>?) -> Unit): FileSaver {
     }
 }
 
+// Not offered on iOS yet, see AppPlatform.backupFolders
+@Composable
+actual fun rememberFolderPicker(onResult: (folder: String) -> Unit): FilePicker = FilePicker {}
+
 actual fun decodeImage(bytes: ByteArray): ImageBitmap? =
     runCatching { Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()

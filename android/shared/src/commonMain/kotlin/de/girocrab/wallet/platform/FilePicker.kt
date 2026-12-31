@@ -25,5 +25,9 @@ fun interface FileSaver {
 @Composable
 expect fun rememberFileSaver(onResult: (Result<Unit>?) -> Unit): FileSaver
 
+/** Lets the user pick a folder the app may write to from now on. Does nothing if the user cancels. */
+@Composable
+expect fun rememberFolderPicker(onResult: (folder: String) -> Unit): FilePicker
+
 /** Decodes PNG or JPEG bytes; null if they are not an image. */
 expect fun decodeImage(bytes: ByteArray): ImageBitmap?

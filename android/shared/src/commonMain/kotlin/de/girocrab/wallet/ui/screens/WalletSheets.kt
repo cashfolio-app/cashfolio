@@ -1599,6 +1599,8 @@ fun PrivacySettingsSheet(
     onSetMonthStartDay: (Int) -> Unit,
     onExportBackup: (password: String, onBytesReady: (ByteArray) -> Unit) -> Unit,
     onRestoreBackup: (bytes: ByteArray, password: String, onDone: (Result<Unit>) -> Unit) -> Unit,
+    onStartAutoBackup: (folder: String, password: String, onDone: (String?) -> Unit) -> Unit,
+    onStopAutoBackup: () -> Unit,
     onOpenBankSync: () -> Unit,
     onOpenWalletMigration: () -> Unit,
     onOpenCategoryManager: () -> Unit,
@@ -1831,6 +1833,13 @@ fun PrivacySettingsSheet(
             SettingsSectionHeader("Backup")
             SettingsGroupCard {
                 Column {
+                    if (state.canBackUpAutomatically) {
+                        AutoBackupSettings(state.autoBackup, onStartAutoBackup, onStopAutoBackup)
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 52.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
+                    }
                     SettingsNavRow(
                         icon = Icons.Rounded.Backup,
                         iconTint = WalletEmerald,
@@ -1848,7 +1857,7 @@ fun PrivacySettingsSheet(
                                 value = backupPassword,
                                 onValueChange = { backupPassword = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text(tr("Password, at least 6 characters", "Passwort, mindestens 6 Zeichen")) },
+                                label = { Text(tr("Password, at least 8 characters", "Passwort, mindestens 8 Zeichen")) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
@@ -1870,7 +1879,7 @@ fun PrivacySettingsSheet(
                                         backupSaver.save("cashfolio-backup-${today()}.sqlite", bytes)
                                     }
                                 },
-                                enabled = backupPassword.length >= 6 && !isWorkingBackup,
+                                enabled = backupPassword.length >= 8 && !isWorkingBackup,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
                             ) {
@@ -2043,7 +2052,7 @@ private fun SettingsGroupCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SettingsNavRow(
+internal fun SettingsNavRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,

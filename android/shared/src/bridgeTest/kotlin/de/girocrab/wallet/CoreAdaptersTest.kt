@@ -29,7 +29,7 @@ class CoreAdaptersTest {
 
     /** These need a bank server, or are covered by their own test. */
     private val skipped = setOf(
-        "beginEnableBankingEnrollment", "listEnableBankingAspsps", "beginSync", "writeBackup", "restoreBackup", "seedDemoData", "close",
+        "beginEnableBankingEnrollment", "listEnableBankingAspsps", "beginSync", "beginQuietSync", "writeBackup", "restoreBackup", "seedDemoData", "close",
     )
 
     /** Need an offline account or matching bookings, which random IDs don't hit. */

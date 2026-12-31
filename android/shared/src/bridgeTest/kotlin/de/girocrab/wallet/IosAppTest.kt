@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 import kotlin.math.abs
 import de.girocrab.wallet.model.WalletViewModel
 import de.girocrab.wallet.core.CategoryRole
+import de.girocrab.wallet.core.CoreException
 import de.girocrab.wallet.core.BookingScope
 import de.girocrab.wallet.core.BookingFilter
 import de.girocrab.wallet.core.BookingDirection
@@ -35,6 +36,7 @@ import de.girocrab.wallet.core.JsonWalletCore
 import de.girocrab.wallet.platform.AppFiles
 import de.girocrab.wallet.platform.AppPlatform
 import de.girocrab.wallet.platform.AppSettings
+import de.girocrab.wallet.platform.BackupFolders
 import de.girocrab.wallet.platform.VaultKeyStore
 import de.girocrab.wallet.platform.germanForTests
 import de.girocrab.wallet.platform.today
@@ -70,6 +72,10 @@ class IosAppTest {
                 val vault = realCore.openVault(path, key)
                 return object : Vault by vault {
                     override fun listOfflineAccountIds() = vault.listOfflineAccountIds() - treatedAsSynced
+
+                    // Tests never talk to a bank
+                    override fun beginQuietSync(connectionId: Long, secret: String, demo: Boolean) =
+                        throw CoreException.Network("offline")
                 }
             }
         },
@@ -95,6 +101,13 @@ class IosAppTest {
             override fun load(name: String) = keys[name]?.copyOf()
             override fun create(name: String) = ByteArray(32) { 9 }.also { keys[name] = it.copyOf() }
             override fun delete(name: String) { keys.remove(name) }
+        },
+        backupFolders = object : BackupFolders {
+            override fun name(folder: String) = "Nextcloud"
+            override fun write(folder: String, fileName: String, sourcePath: String) =
+                File(sourcePath).copyTo(File(dir, "$folder/$fileName")).path
+            override fun delete(file: String) { File(file).delete() }
+            override fun release(folder: String) = Unit
         },
     )
 
@@ -139,6 +152,46 @@ class IosAppTest {
                 openVault(WalletVaultManager.VaultMode.DEMO)
                 openVault(WalletVaultManager.VaultMode.PERSONAL)
             }
+        }
+    }
+
+    @Test
+    fun dailyBackupIsTurnedOnInTheSettings() {
+        seededVault()
+        runDesktopComposeUiTest(width = 393, height = 1400) {
+            setContent { WalletApp(platform, host, CallbackUrls()) }
+            waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("Girokonto", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithContentDescription("Settings").onFirst().performClick()
+            waitForIdle()
+            onAllNodesWithText("Daily backup").onFirst().performScrollTo().performClick()
+            waitForIdle()
+            onAllNodes(hasText("Password, at least 8 characters")).onFirst().performTextInput("correct horse")
+            onAllNodes(hasText("Repeat the password")).onFirst().performTextInput("correct horse")
+            waitForIdle()
+            shot("backup-setup")
+            onAllNodesWithText("Choose a folder").onFirst().performScrollTo().performClick()
+            waitUntil(timeoutMillis = 20_000) { onAllNodes(hasText("in Nextcloud", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            shot("backup-on")
+        }
+        assertEquals(1, File(dir, "test-folder").listFiles()!!.size)
+    }
+
+    /** Syncing is automatic, so home only speaks up for a bank that waits for the user. */
+    @Test
+    fun homeShowsTheBankThatNeedsTheUser() {
+        val v = seededVault()
+        val bank = v.listBankConnections().first { !it.allAccountsArchived }
+        v.setSetting("cashfolio.auto_sync.stopped.${bank.id}", "1")
+        runDesktopComposeUiTest(width = 393, height = 852) {
+            setContent { WalletApp(platform, host, CallbackUrls()) }
+            waitUntil(timeoutMillis = 20_000) { onAllNodesWithText("${bank.displayName} needs you").fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(onAllNodesWithContentDescription("Bank Sync").fetchSemanticsNodes().isEmpty())
+            shot("bank-needs-you")
+            onAllNodesWithContentDescription("Settings").onFirst().performClick()
+            waitForIdle()
+            onAllNodesWithText("Banks and investments").onFirst().performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Sync once, then it runs by itself").fetchSemanticsNodes().isNotEmpty() }
+            shot("banks-automatic")
         }
     }
 
