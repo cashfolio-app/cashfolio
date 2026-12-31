@@ -1280,6 +1280,8 @@ private fun FinTsStep2Form(
     var bankCode by remember(selectedBank, isCustomManual) {
         mutableStateOf(selectedBank?.fintsBankCode.orEmpty())
     }
+    // Banks with several bank codes (comdirect) come without one: ask for it in plain sight
+    val askBankCode = !isCustomManual && selectedBank?.fintsBankCode.isNullOrBlank()
     var fintsUrl by remember(selectedBank, isCustomManual) {
         mutableStateOf(selectedBank?.fintsUrl.orEmpty())
     }
@@ -1338,15 +1340,17 @@ private fun FinTsStep2Form(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
             )
-            OutlinedTextField(
-                value = bankCode,
-                onValueChange = { bankCode = it.filter { ch -> ch.isDigit() }.take(8) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(tr("BLZ (8 digits)", "BLZ (8 Ziffern)")) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-            )
+            if (!askBankCode) {
+                OutlinedTextField(
+                    value = bankCode,
+                    onValueChange = { bankCode = BankDiscoveryResolver.bankCodeInput(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("BLZ (8 digits)", "BLZ (8 Ziffern)")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
             OutlinedTextField(
                 value = fintsUrl,
                 onValueChange = { fintsUrl = it },
@@ -1364,6 +1368,20 @@ private fun FinTsStep2Form(
                     Text(tr("Hide server details", "Serverdaten ausblenden"))
                 }
             }
+        }
+
+        if (askBankCode) {
+            OutlinedTextField(
+                value = bankCode,
+                onValueChange = { bankCode = BankDiscoveryResolver.bankCodeInput(it) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(tr("BLZ or IBAN", "BLZ oder IBAN")) },
+                supportingText = {
+                    Text(tr("The BLZ is characters 5 to 12 of your IBAN.", "Die BLZ steht in deiner IBAN an Stelle 5 bis 12."))
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+            )
         }
 
         // Minimal credentials inputs
@@ -1496,7 +1514,8 @@ private fun FinTsStep2Form(
             onClick = {
                 onConnect(bankName.trim(), bankCode.trim(), fintsUrl.trim(), loginName.trim(), pin.takeIf { it.isNotBlank() })
             },
-            enabled = bankName.isNotBlank() && loginName.isNotBlank(),
+            enabled = bankName.isNotBlank() && loginName.isNotBlank() &&
+                BankDiscoveryResolver.isCompleteBankCode(bankCode),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),

@@ -28,6 +28,20 @@ data class UnifiedBankOption(
  */
 object BankDiscoveryResolver {
 
+    /**
+     * What the bank code field holds after an edit: up to 8 digits, or the German
+     * IBAN being entered until its bank code (characters 5 to 12) is complete.
+     */
+    fun bankCodeInput(input: String): String {
+        val cleaned = input.filter { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }.uppercase()
+        if (!cleaned.startsWith("D")) return cleaned.filter { it in '0'..'9' }.take(8)
+        val blz = cleaned.drop(4).take(8)
+        val complete = cleaned.startsWith("DE") && isCompleteBankCode(blz)
+        return if (complete) blz else cleaned.take(12)
+    }
+
+    fun isCompleteBankCode(code: String): Boolean = code.length == 8 && code.all { it in '0'..'9' }
+
     private data class CuratedPsd2Bank(
         val displayName: String,
         val aspspName: String,

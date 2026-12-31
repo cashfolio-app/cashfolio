@@ -1093,6 +1093,22 @@ class WalletLogicTest {
     }
 
     @Test
+    fun bankCodeInput_takesBankCodeOrGermanIban() {
+        val input = BankDiscoveryResolver::bankCodeInput
+        assertEquals("20041155", input("200 411 55"))
+        assertEquals("20041155", input("2004115599"))
+        assertEquals("20041155", input("DE10 2004 1155 0123 4567 89"))
+        assertEquals("20041155", input("de10200411550123456789"))
+        // an IBAN typed by hand stays until its bank code is complete
+        assertEquals("D", input("D"))
+        assertEquals("DE102004115", input("DE10 2004 115"))
+        assertTrue(BankDiscoveryResolver.isCompleteBankCode("20041155"))
+        for (code in listOf("", "2004115", "DE102004")) {
+            assertTrue(!BankDiscoveryResolver.isCompleteBankCode(code), code)
+        }
+    }
+
+    @Test
     fun bankDiscoveryResolver_curatedNeobanksBlzSearchAndEmptyQueryOrder() {
         val fintsPresets = listOf(
             de.girocrab.wallet.core.FinTsPreset(
